@@ -75,7 +75,9 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 </head>
 <body>
 <header>
-  <img src="logo.png" alt="" width="38" height="38" style="border-radius:11px;object-fit:cover">
+  <img src="logo.png" alt="" width="38" height="38" style="border-radius:11px;object-fit:cover"
+    onerror="if(!this.dataset.f){this.dataset.f=1;this.src='logo.png.png'}"
+    onload="document.querySelectorAll('link[rel=icon],link[rel=apple-touch-icon]').forEach(l=>l.href=this.src)">
   <div><h1>Financial Freedom</h1><div class="sub" id="weeklabel"></div></div>
 </header>
 
