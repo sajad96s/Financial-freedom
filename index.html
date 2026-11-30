@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Financial Freedom">
+<meta name="theme-color" content="#0a0f0c">
+<title>Financial Freedom</title>
+<style>
+:root{--bg:#0a0f0c;--card:#141b17;--card2:#1c2520;--line:#26322b;--text:#eef5f0;--muted:#8c9c93;--green:#22c55e;--red:#f05252;--yellow:#f5b014;--blue:#38bdf8;--purple:#a78bfa;--pink:#f472b6}
+*{box-sizing:border-box;margin:0}
+html,body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding:env(safe-area-inset-top) 0 calc(86px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px 4px;max-width:560px;margin:0 auto}
+header h1{font-size:19px;font-weight:700}
+header .sub{font-size:12px;color:var(--muted)}
+main{padding:10px 16px 24px;max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border-radius:20px;padding:16px;border:1px solid var(--line)}
+.label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.big{font-size:40px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.mid{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
+.name{font-weight:700;font-size:17px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.muted{color:var(--muted)}.small{font-size:13px}
+.green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--yellow)}
+.bar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:10px}
+.bar>i{display:block;height:100%;border-radius:99px}
+.list>.item{padding:12px 0;border-top:1px solid var(--line)}
+.list>.item:first-child{border-top:0;padding-top:4px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:8px;vertical-align:middle}
+input,select{width:100%;background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px;font-size:17px;font-family:inherit;-webkit-appearance:none;appearance:none}
+input:focus,select:focus{outline:2px solid var(--green);border-color:transparent}
+.money-input{font-size:30px;font-weight:800}
+button{font-family:inherit;font-size:16px;font-weight:600;border:0;border-radius:14px;padding:13px 16px;background:var(--card2);color:var(--text);cursor:pointer}
+.btn-green{background:var(--green);color:#04210f}
+.btn-red{background:transparent;color:var(--red);border:1px solid #4a2020}
+.btn-block{width:100%}
+.btn-small{padding:8px 12px;font-size:14px;border-radius:10px}
+.chips{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;min-width:120px;cursor:pointer}
+.chip.soon{border-color:#7a2d2d}.chip.paid{opacity:.5}
+.chip b{display:block;font-size:15px;margin-top:2px}
+.debt{cursor:pointer}
+.badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.badges:empty{display:none}
+.badge{font-size:11px;font-weight:700;padding:4px 8px;border-radius:99px;background:#163a24;color:var(--green)}
+.badge.red{background:#3d1717;color:var(--red)}.badge.gray{background:var(--card2);color:var(--muted)}.badge.yellow{background:#3a2c0b;color:var(--yellow)}
+h2{font-size:14px;font-weight:700;margin:8px 2px -4px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;background:rgba(12,18,15,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:10}
+.tabs button{flex:1;max-width:110px;background:none;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--muted);border-radius:10px}
+.tabs button.on{color:var(--green)}
+.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet.hidden{display:none}
+.sheet-bg{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+.sheet-card{position:relative;background:#111814;width:100%;max-width:560px;max-height:92vh;overflow-y:auto;border-radius:24px 24px 0 0;padding:12px 16px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--line)}
+.grab{width:40px;height:5px;border-radius:9px;background:#33423a;margin:0 auto 4px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field span{font-size:13px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;height:32px}
+.chart{display:flex;align-items:flex-end;gap:8px;height:130px;margin-top:14px}
+.chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end}
+.chart .stack{width:100%;max-width:34px;display:flex;flex-direction:column-reverse;border-radius:8px;overflow:hidden;min-height:3px;background:var(--card2)}
+.chart small{font-size:10px;color:var(--muted)}
+.empty{color:var(--muted);font-size:14px;text-align:center;padding:12px 0}
+.x{background:none;color:var(--muted);padding:4px 8px;font-size:18px}
+.hint{font-size:13px;color:var(--muted);line-height:1.4}
+</style>
+</head>
+<body>
+<header>
+  <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+    <rect width="40" height="40" rx="11" fill="#13301f"/>
+    <polyline points="6,19 20,8 34,19" fill="none" stroke="#22c55e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="20" cy="32" rx="8" ry="2.6" fill="#f5b014"/>
+    <ellipse cx="20" cy="29" rx="8" ry="2.6" fill="#f7c240" stroke="#13301f" stroke-width=".8"/>
+    <ellipse cx="20" cy="26" rx="8" ry="2.6" fill="#f9cf5c" stroke="#13301f" stroke-width=".8"/>
+    <path d="M20 24V17" stroke="#22c55e" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M20 19c-3.5 0-5-2-5-4.5 3 0 5 1.5 5 4.5zM20 18c0-3 2-4.8 5-4.8 0 2.8-2 4.8-5 4.8z" fill="#22c55e"/>
+  </svg>
+  <div><h1>Financial Freedom</h1><div class="sub" id="weeklabel"></div></div>
+</header>
+
+<main id="view"></main>
+
+<nav class="tabs" id="tabs">
+  <button data-act="tab" data-id="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>Home</button>
+  <button data-act="tab" data-id="debts"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg>Debts</button>
+  <button data-act="tab" data-id="savings"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Savings</button>
+  <button data-act="tab" data-id="spending"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Spending</button>
+  <button data-act="tab" data-id="accounts"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18"/></svg>Accounts</button>
+</nav>
+
+<div class="sheet hidden" id="sheet"><div class="sheet-bg" data-act="close"></div><div class="sheet-card" id="sheetBody"></div></div>
+<input type="file" id="importFile" accept="application/json,.json" style="display:none">
+
+<script>
+"use strict";
+const KEY = 'financial-freedom-v1';
+const CATS = ['Groceries','Gas','Eating out','Kids','Household','Other'];
+const CAT_COLORS = {Groceries:'#22c55e',Gas:'#38bdf8','Eating out':'#f472b6',Kids:'#a78bfa',Household:'#f5b014',Other:'#94a3b8'};
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const KIND_COLOR = {card:'var(--purple)',loan:'var(--blue)',bill:'var(--green)'};
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2,10);
+const round2 = n => Math.round(n*100)/100;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g,'')); return isNaN(n) ? 0 : n; };
+const fmt = n => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmt0 = n => (n < 0 ? '-' : '') + '$' + Math.round(Math.abs(n)).toLocaleString('en-US');
+const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const parseISO = s => { const [y,m,d] = String(s).split('-').map(Number); return new Date(y, m-1, d); };
+const short = d => MON[d.getMonth()] + ' ' + d.getDate();
+const ord = n => { const s=['th','st','nd','rd'], v=n%100; return n + (s[(v-20)%10] || s[v] || s[0]); };
+const today = () => { const t = new Date(); t.setHours(0,0,0,0); return t; };
+const daysBetween = (a,b) => Math.round((b - a) / 86400000);
+const dim = (y,m) => new Date(y, m+1, 0).getDate();
+function weekStart(d = new Date()){ const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate() - ((x.getDay() - 5 + 7) % 7)); return x; } // weeks run Friday to Thursday
+function addMonths(d, n){ const x = new Date(d.getFullYear(), d.getMonth() + n, 1); x.setDate(Math.min(d.getDate(), dim(x.getFullYear(), x.getMonth()))); return x; }
+function bar(pct, color){ pct = isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0; return `<div class="bar"><i style="width:${pct}%;background:${color}"></i></div>`; }
+
+/* ---------- data ---------- */
+function seed(){
+  return {
+    v:1,
+    accounts:[
+      {id:'business', name:'Business checking', note:'Friday deposit lands here', balance:0},
+      {id:'payments', name:'Payments only', note:'Bills get paid from here', balance:0},
+      {id:'savings',  name:'Family savings', note:'Family emergency fund', balance:0},
+      {id:'personal', name:'Personal spending', note:'Day-to-day money', balance:0},
+      {id:'truck',    name:'Truck savings', note:'Truck repair fund', balance:0}
+    ],
+    debts:[],
+    funds:{
+      family:{name:'Family emergency fund', target:0, weekly:0, account:'savings', color:'var(--green)'},
+      truck:{name:'Truck repair fund', target:0, weekly:0, account:'truck', color:'var(--blue)'}
+    },
+    spending:[],
+    limits:{},
+    weeks:[]
+  };
+}
+function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.debts)) return s; } catch(e){} return seed(); }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }
+let state = load();
+const ui = { tab:'home', deposit:'' };
+const acct = id => state.accounts.find(a => a.id === id) || {balance:0};
+const debt = id => state.debts.find(x => x.id === id);
+
+/* ---------- debt math ---------- */
+const monthlyEq = x => x.freq === 'weekly' ? x.payment * 52 / 12 : x.payment;
+const weeklyBills = () => round2(state.debts.reduce((s,x) => s + (x.freq === 'weekly' ? x.payment : x.payment * 12 / 52), 0));
+const thisMonthKey = () => iso(today()).slice(0,7);
+const paidThisMonth = x => x.history.some(h => h.date.slice(0,7) === thisMonthKey());
+function nextDue(x){
+  if (x.freq !== 'monthly' || !x.dueDay) return null;
+  const t = today();
+  let c = new Date(t.getFullYear(), t.getMonth(), Math.min(x.dueDay, dim(t.getFullYear(), t.getMonth())));
+  if (c < t || paidThisMonth(x)) { const n = new Date(t.getFullYear(), t.getMonth()+1, 1); c = new Date(n.getFullYear(), n.getMonth(), Math.min(x.dueDay, dim(n.getFullYear(), n.getMonth()))); }
+  return c;
+}
+const dueText = x => x.freq === 'weekly' ? 'every week' : x.freq === 'varies' ? 'through the month' : x.dueDay ? 'due the ' + ord(x.dueDay) : 'due date not set';
+const payText = x => fmt(x.payment) + (x.kind === 'card' ? ' min' : '') + (x.freq === 'weekly' ? '/week' : '/month');
+function project(x, months){
+  let b = x.balance; const r = num(x.apr) / 1200, p = monthlyEq(x);
+  for (let i = 0; i < months; i++){ b = b * (1 + r) - p; if (b <= 0) return 0; }
+  return b;
+}
+function payoffMonths(x){
+  let b = x.balance; const r = num(x.apr) / 1200, p = monthlyEq(x);
+  if (!b || b <= 0) return 0;
+  if (p <= b * r || p <= 0) return Infinity;
+  let m = 0; while (b > 0 && m < 600){ b = b * (1 + r) - p; m++; }
+  return m;
+}
+
+/* ---------- render ---------- */
+function render(){
+  $('#weeklabel').textContent = 'Week of Fri ' + short(weekStart());
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.id === ui.tab));
+  $('#view').innerHTML = ({home:viewHome, debts:viewDebts, savings:viewSavings, spending:viewSpending, accounts:viewAccounts})[ui.tab]();
+  if (ui.tab === 'home') updateSplit();
+}
+
+function computeSplit(){
+  const dep = num(ui.deposit), bills = weeklyBills();
+  let left = dep - bills;
+  const fam = Math.max(0, Math.min(state.funds.family.weekly, left)); left -= fam;
+  const trk = Math.max(0, Math.min(state.funds.truck.weekly, left)); left -= trk;
+  return {dep, bills, fam, trk, personal: round2(left)};
+}
+
+function viewHome(){
+  const wk = iso(weekStart()), logged = state.weeks.find(w => w.week === wk);
+  const t = today();
+  const soon = state.debts.map(x => ({x, d:nextDue(x)})).filter(o => o.d && daysBetween(t, o.d) <= 10).sort((a,b) => a.d - b.d).slice(0,5);
+  const fundCard = k => { const f = state.funds[k], bal = acct(f.account).balance;
+    return `<div class="item"><div class="row"><div><span class="dot" style="background:${f.color}"></span>${esc(f.name)}</div>${f.target ? `<b>${fmt0(bal)} <span class="muted small">of ${fmt0(f.target)}</span></b>` : '<span class="small muted">Set a goal on Savings</span>'}</div>${bar(bal / f.target * 100, f.color)}</div>`; };
+  return `
+  <div class="card">
+    <div class="label">This Friday's deposit</div>
+    <input id="deposit" class="money-input" inputmode="decimal" placeholder="$0" value="${esc(ui.deposit || (logged ? logged.deposit : ''))}" style="margin-top:8px">
+    <div id="split" class="list" style="margin-top:12px"></div>
+    <button class="btn-green btn-block" data-act="log-week" style="margin-top:14px">${logged ? 'Update this week' : 'I moved it, log this week'}</button>
+    ${logged ? `<div class="hint" style="margin-top:8px">Logged on ${short(parseISO(logged.date))}. Logging again replaces it.</div>` : ''}
+  </div>
+  <div class="card"><div class="label">Savings progress</div><div class="list" style="margin-top:6px">${fundCard('family')}${fundCard('truck')}</div></div>
+  <div class="card"><div class="row"><div class="label">Coming up</div><button class="btn-small" data-act="tab" data-id="debts">All debts</button></div>
+    <div class="list" style="margin-top:6px">${soon.length ? soon.map(o => { const n = daysBetween(t, o.d);
+      return `<div class="item row debt" data-act="open-debt" data-id="${o.x.id}"><div><div style="font-weight:600">${esc(o.x.name)}</div><div class="small ${n <= 3 ? 'red' : 'muted'}">${n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : 'Due ' + short(o.d) + ' · ' + n + ' days'}</div></div><b>${fmt(o.x.payment)}</b></div>`; }).join('') : '<div class="empty">Nothing due in the next 10 days.</div>'}</div>
+  </div>`;
+}
+
+function updateSplit(){
+  const el = $('#split'); if (!el) return;
+  if (!ui.deposit) { const wk = state.weeks.find(w => w.week === iso(weekStart())); if (wk) ui.deposit = String(wk.deposit); }
+  const s = computeSplit(), F = state.funds;
+  if (!s.dep){ el.innerHTML = `<div class="hint">Type the deposit and the app shows how much to move to each account. Bills come first (${fmt(s.bills)} a week), then ${fmt0(F.family.weekly)} to family savings and ${fmt0(F.truck.weekly)} to truck savings. What's left is yours to spend.</div>`; return; }
+  const line = (color, name, sub, amt, warn) => `<div class="item row"><div><div><span class="dot" style="background:${color}"></span>${name}</div><div class="small ${warn ? 'red' : 'muted'}" style="margin-left:18px">${sub}</div></div><b class="mid" style="font-size:18px">${fmt(amt)}</b></div>`;
+  const famShort = F.family.weekly - s.fam, trkShort = F.truck.weekly - s.trk;
+  el.innerHTML =
+    line('var(--yellow)', 'Payments only', 'Weekly share of all bills and debts', s.bills) +
+    line(F.family.color, 'Family savings', famShort > 0.005 ? 'Short ' + fmt(famShort) + ' this week' : 'Weekly target met', s.fam, famShort > 0.005) +
+    line(F.truck.color, 'Truck savings', trkShort > 0.005 ? 'Short ' + fmt(trkShort) + ' this week' : 'Weekly target met', s.trk, trkShort > 0.005) +
+    `<div class="item"><div class="label">Left for personal</div><div class="big ${s.personal < 0 ? 'red' : 'green'}">${fmt(s.personal)}</div>${s.personal < 0 ? '<div class="small red">The deposit doesn\'t cover this week\'s bills.</div>' : ''}</div>`;
+}
+
+function viewDebts(){
+  const t = today();
+  const owed = state.debts.reduce((s,x) => s + (x.balance || 0), 0);
+  const dueLeft = state.debts.filter(x => x.freq !== 'weekly' && !paidThisMonth(x)).reduce((s,x) => s + x.payment, 0);
+  const dated = state.debts.map(x => ({x, d:nextDue(x)})).filter(o => o.d).sort((a,b) => a.d - b.d);
+  const next = dated[0];
+  const card = x => {
+    const badges = [];
+    if (x.freq === 'monthly' && paidThisMonth(x)) badges.push('<span class="badge">Paid this month</span>');
+    const nd = nextDue(x); if (nd && !paidThisMonth(x)){ const n = daysBetween(t, nd); if (n <= 3) badges.push(`<span class="badge red">${n === 0 ? 'Due today' : 'Due in ' + n + (n === 1 ? ' day' : ' days')}</span>`); }
+    if (x.deadline) badges.push(`<span class="badge yellow">Deadline ${short(parseISO(x.deadline))}</span>`);
+    if (x.endDate) badges.push(`<span class="badge gray">Ends ${MON[parseISO(x.endDate).getMonth()]} ${parseISO(x.endDate).getFullYear()}</span>`);
+    const hasBal = x.balance !== null && x.balance !== undefined;
+    const pct = hasBal && x.start ? (x.start - x.balance) / x.start * 100 : 0;
+    return `<div class="card debt" data-act="open-debt" data-id="${x.id}">
+      <div class="row"><div style="min-width:0"><div class="name">${esc(x.name)}</div><div class="small muted">${payText(x)} · ${dueText(x)}</div></div>
+      <div style="text-align:right;flex-shrink:0"><div class="mid">${hasBal ? fmt(x.balance) : fmt(x.payment)}</div><div class="small muted">${hasBal ? 'left' : x.freq === 'weekly' ? 'per week' : 'per month'}</div></div></div>
+      ${hasBal ? bar(pct, KIND_COLOR[x.kind]) : ''}<div class="badges">${badges.join('')}</div></div>`;
+  };
+  const group = (title, kind) => { const xs = state.debts.filter(x => x.kind === kind); return xs.length ? `<h2>${title}</h2>` + xs.map(card).join('') : ''; };
+  return `
+  <div class="card">
+    <div class="label">Total owed</div><div class="big">${fmt(owed)}</div>
+    <div class="grid2" style="margin-top:12px">
+      <div><div class="small muted">Still due this month</div><div class="mid" style="font-size:18px">${fmt(dueLeft)}</div></div>
+      <div><div class="small muted">Next up</div><div style="font-weight:700">${next ? esc(next.x.name) : '—'}</div><div class="small muted">${next ? short(next.d) + ' · ' + fmt(next.x.payment) : ''}</div></div>
+    </div>
+  </div>
+  <div class="chips">${dated.map(o => { const n = daysBetween(t, o.d);
+    return `<div class="chip ${n <= 3 ? 'soon' : ''}" data-act="open-debt" data-id="${o.x.id}"><div class="small ${n <= 3 ? 'red' : 'muted'}">${short(o.d)}</div><b>${esc(o.x.name)}</b><div class="small">${fmt(o.x.payment)}</div></div>`; }).join('')}</div>
+  ${state.debts.length ? '' : '<div class="card empty">No debts or bills yet. Tap the button below to add your first one.</div>'}
+  ${group('Credit cards','card')}${group('Loans','loan')}${group('Monthly bills','bill')}
+  <button class="btn-block" data-act="edit-debt" data-id="">+ Add a debt or bill</button>`;
+}
+
+function viewSavings(){
+  const wk = iso(weekStart()), logged = state.weeks.find(w => w.week === wk);
+  const fund = k => { const f = state.funds[k], bal = acct(f.account).balance, moved = logged ? logged[k] : 0, gap = Math.max(0, f.weekly - moved);
+    return `<div class="card debt" data-act="edit-fund" data-id="${k}">
+      <div class="row"><div class="name">${esc(f.name)}</div><span class="badge gray">Edit</span></div>
+      <div class="big" style="margin-top:6px">${fmt0(bal)}</div><div class="small muted">of ${fmt0(f.target)} goal · ${fmt0(Math.max(0, f.target - bal))} to go</div>
+      ${bar(bal / f.target * 100, f.color)}
+      <div class="row" style="margin-top:14px"><div class="small muted">This week: ${fmt0(moved)} of ${fmt0(f.weekly)}</div><div class="small ${!f.weekly ? 'muted' : gap > 0 ? 'yellow' : 'green'}">${!f.weekly ? 'Tap to set amounts' : gap > 0 ? fmt0(gap) + ' still needed' : 'Done for the week'}</div></div>
+      ${bar(moved / f.weekly * 100, f.color)}</div>`; };
+  const weeks = state.weeks.slice().sort((a,b) => a.week < b.week ? -1 : 1).slice(-8);
+  const maxW = Math.max(1, ...weeks.map(w => w.family + w.truck));
+  return `${fund('family')}${fund('truck')}
+  <div class="card"><div class="label">Saved per week</div>
+    ${weeks.length ? `<div class="chart">${weeks.map(w => `<div class="col"><small>${fmt0(w.family + w.truck)}</small><div class="stack" style="height:${(w.family + w.truck) / maxW * 100}%"><i style="flex:${w.family};background:var(--green)"></i><i style="flex:${w.truck};background:var(--blue)"></i></div><small>${short(parseISO(w.week))}</small></div>`).join('')}</div>
+    <div class="small muted" style="margin-top:10px"><span class="dot" style="background:var(--green)"></span>Family <span class="dot" style="background:var(--blue);margin-left:10px"></span>Truck</div>` : '<div class="empty">Log your first Friday on the Home tab and it shows up here.</div>'}
+  </div>
+  ${weeks.length ? `<div class="card"><div class="label">Friday history</div><div class="list" style="margin-top:6px">${weeks.slice().reverse().map(w => `<div class="item"><div class="row"><b>Fri ${short(parseISO(w.week))}</b><b>${fmt(w.deposit)}</b></div><div class="small muted">Bills ${fmt0(w.bills)} · Family ${fmt0(w.family)} · Truck ${fmt0(w.truck)} · Personal ${fmt0(w.personal)}</div></div>`).join('')}</div></div>` : ''}`;
+}
+
+function viewSpending(){
+  const ws = weekStart(), we = new Date(ws); we.setDate(we.getDate() + 7);
+  const lws = new Date(ws); lws.setDate(lws.getDate() - 7);
+  const inRange = (e,a,b) => { const d = parseISO(e.date); return d >= a && d < b; };
+  const items = state.spending.filter(e => inRange(e, ws, we)).sort((a,b) => a.date < b.date ? 1 : -1);
+  const total = items.reduce((s,e) => s + e.amount, 0);
+  const lastTotal = state.spending.filter(e => inRange(e, lws, ws)).reduce((s,e) => s + e.amount, 0);
+  const cat = c => { const spent = items.filter(e => e.cat === c).reduce((s,e) => s + e.amount, 0), lim = num(state.limits[c]);
+    let color = CAT_COLORS[c], status = lim ? fmt0(Math.max(0, lim - spent)) + ' left' : 'No limit set';
+    if (lim){ const p = spent / lim; color = p >= 1 ? 'var(--red)' : p >= .75 ? 'var(--yellow)' : 'var(--green)'; if (p >= 1) status = 'Over by ' + fmt0(spent - lim); }
+    return `<div class="item debt" data-act="edit-limit" data-id="${esc(c)}"><div class="row"><div><span class="dot" style="background:${CAT_COLORS[c]}"></span>${c}</div><div><b>${fmt0(spent)}</b><span class="muted small">${lim ? ' / ' + fmt0(lim) : ''}</span></div></div>
+      ${bar(lim ? spent / lim * 100 : (spent ? 100 : 0), lim ? color : '#33423a')}<div class="small ${lim && spent >= lim ? 'red' : 'muted'}" style="margin-top:5px">${status}</div></div>`; };
+  return `
+  <div class="card"><div class="label">Spent this week</div><div class="big">${fmt(total)}</div><div class="small muted">Since Friday ${short(ws)} · last week ${fmt0(lastTotal)}</div>
+    <button class="btn-green btn-block" data-act="add-exp" style="margin-top:14px">+ Log spending</button></div>
+  <div class="card"><div class="row"><div class="label">Weekly limits</div><div class="small muted">Tap to set</div></div><div class="list" style="margin-top:6px">${CATS.map(cat).join('')}</div></div>
+  <div class="card"><div class="label">This week</div><div class="list" style="margin-top:6px">${items.length ? items.map(e => `<div class="item row"><div><div style="font-weight:600">${esc(e.note || e.cat)}</div><div class="small muted">${e.cat} · ${short(parseISO(e.date))}</div></div><div class="row"><b>${fmt(e.amount)}</b><button class="x" data-act="del-exp" data-id="${e.id}" aria-label="Delete">×</button></div></div>`).join('') : '<div class="empty">Nothing logged yet this week.</div>'}</div></div>`;
+}
+
+function viewAccounts(){
+  const total = state.accounts.reduce((s,a) => s + a.balance, 0);
+  return `
+  <div class="card"><div class="label">Total across accounts</div><div class="big" id="acctTotal">${fmt(total)}</div><div class="small muted">Type what's in each account any time. Logging a Friday updates these for you.</div></div>
+  <div class="card"><div class="label">Your accounts</div><div class="list" style="margin-top:6px">${state.accounts.map(a => `<div class="item"><div class="row"><div><div style="font-weight:600">${esc(a.name)}</div><div class="small muted">${esc(a.note)}</div></div>
+    <input class="acct-input" data-id="${a.id}" inputmode="decimal" value="${a.balance ? a.balance.toFixed(2) : ''}" placeholder="$0" style="width:130px;text-align:right;font-weight:700"></div></div>`).join('')}</div></div>
+  <div class="card"><div class="label">Backup</div><div class="hint" style="margin:6px 0 12px">Everything is saved on this phone. Make a backup file now and then, so nothing gets lost.</div>
+    <div class="grid2"><button data-act="export">Save backup</button><button data-act="import">Restore backup</button></div>
+    <button class="btn-red btn-block" data-act="reset" style="margin-top:10px">Reset to starting data</button></div>`;
+}
+
+/* ---------- sheets ---------- */
+function openSheet(html){ $('#sheetBody').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.remove('hidden'); $('#sheetBody').scrollTop = 0; }
+function closeSheet(){ $('#sheet').classList.add('hidden'); }
+
+function projText(x, n){
+  const d = addMonths(today(), n), b = project(x, n);
+  return `<div class="row"><div class="small muted">By ${MON[d.getMonth()]} ${d.getFullYear()}</div><div class="mid ${b === 0 ? 'green' : ''}">${b === 0 ? 'Paid off' : fmt(b) + ' left'}</div></div>`;
+}
+
+function sheetDebt(id){
+  const x = debt(id); if (!x) return closeSheet();
+  const hasBal = x.balance !== null && x.balance !== undefined;
+  let proj = '';
+  if (hasBal && x.balance > 0){
+    const m = payoffMonths(x), maxM = isFinite(m) ? Math.max(1, Math.min(m, 120)) : 60, start = Math.min(3, maxM);
+    const when = isFinite(m) ? (() => { const d = addMonths(today(), m); return `About ${m} ${m === 1 ? 'month' : 'months'} at this pace (${MON[d.getMonth()]} ${d.getFullYear()})`; })() : 'This payment doesn\'t cover the interest, so the balance won\'t go down.';
+    proj = `<div class="card"><div class="label">Look ahead</div><div class="hint" style="margin:6px 0">${when}${num(x.apr) ? '' : '. No interest included.'}</div>
+      <input type="range" id="proj" data-id="${x.id}" min="0" max="${maxM}" value="${start}"><div id="projOut">${projText(x, start)}</div></div>`;
+  }
+  const hist = x.history.slice().sort((a,b) => a.date < b.date ? 1 : -1);
+  openSheet(`
+    <div class="row"><div><div class="label">${({card:'Credit card',loan:'Loan',bill:'Monthly bill'})[x.kind]}</div><div class="mid">${esc(x.name)}</div></div><button class="btn-small" data-act="edit-debt" data-id="${x.id}">Edit</button></div>
+    ${hasBal ? `<div><div class="big">${fmt(x.balance)}</div><div class="small muted">Paid ${fmt(Math.max(0, x.start - x.balance))} of ${fmt(x.start)}</div>${bar(x.start ? (x.start - x.balance) / x.start * 100 : 0, KIND_COLOR[x.kind])}</div>` : ''}
+    <div class="small muted">${payText(x)} · ${dueText(x)}${num(x.apr) ? ' · ' + num(x.apr) + '% APR' : ''}${x.deadline ? ' · deadline ' + short(parseISO(x.deadline)) : ''}${x.endDate ? ' · ends ' + short(parseISO(x.endDate)) + ', ' + parseISO(x.endDate).getFullYear() : ''}</div>
+    ${x.note ? `<div class="hint">${esc(x.note)}</div>` : ''}
+    <div class="card"><div class="label">Mark as paid</div><div class="grid2" style="margin-top:8px">
+      <input id="payAmt" inputmode="decimal" value="${x.payment.toFixed(2)}"><input id="payDate" type="date" value="${iso(today())}"></div>
+      <button class="btn-green btn-block" data-act="mark-paid" data-id="${x.id}" style="margin-top:10px">Mark paid</button></div>
+    ${proj}
+    <div class="card"><div class="label">Payments</div><div class="list" style="margin-top:6px">${hist.length ? hist.map(h => `<div class="item row"><div>${short(parseISO(h.date))}, ${parseISO(h.date).getFullYear()}</div><div class="row"><b>${fmt(h.amount)}</b><button class="x" data-act="del-pay" data-id="${x.id}" data-pid="${h.id}" aria-label="Delete">×</button></div></div>`).join('') : '<div class="empty">No payments logged yet.</div>'}</div></div>
+    <button class="btn-block" data-act="close">Done</button>`);
+}
+
+function sheetEdit(id){
+  const x = id ? debt(id) : {name:'', kind:'card', balance:'', payment:'', freq:'monthly', dueDay:'', apr:'', deadline:'', endDate:'', note:''};
+  const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
+  openSheet(`
+    <div class="mid">${id ? 'Edit ' + esc(x.name) : 'Add a debt or bill'}</div>
+    <label class="field"><span>Name</span><input id="fName" value="${esc(x.name)}"></label>
+    <label class="field"><span>Type</span><select id="fKind">${opt('card',x.kind,'Credit card')}${opt('loan',x.kind,'Loan')}${opt('bill',x.kind,'Monthly bill (no balance)')}</select></label>
+    <div class="grid2">
+      <label class="field"><span>Balance left</span><input id="fBal" inputmode="decimal" value="${x.balance ?? ''}" placeholder="Bills: leave empty"></label>
+      <label class="field"><span>Payment</span><input id="fPay" inputmode="decimal" value="${x.payment ?? ''}"></label>
+    </div>
+    <div class="grid2">
+      <label class="field"><span>How often</span><select id="fFreq">${opt('monthly',x.freq,'Monthly')}${opt('weekly',x.freq,'Weekly')}${opt('varies',x.freq,'Through the month')}</select></label>
+      <label class="field"><span>Due day (1-31)</span><input id="fDue" inputmode="numeric" value="${x.dueDay ?? ''}" placeholder="Not set"></label>
+    </div>
+    <div class="grid2">
+      <label class="field"><span>APR %</span><input id="fApr" inputmode="decimal" value="${x.apr ?? ''}" placeholder="Optional"></label>
+      <label class="field"><span>Deadline</span><input id="fDead" type="date" value="${x.deadline || ''}"></label>
+    </div>
+    <label class="field"><span>Ends on (leases)</span><input id="fEnd" type="date" value="${x.endDate || ''}"></label>
+    <label class="field"><span>Note</span><input id="fNote" value="${esc(x.note)}"></label>
+    <button class="btn-green btn-block" data-act="save-debt" data-id="${id || ''}">Save</button>
+    ${id ? `<button class="btn-red btn-block" data-act="del-debt" data-id="${id}">Delete</button>` : ''}
+    <button class="btn-block" data-act="${id ? 'open-debt' : 'close'}" data-id="${id || ''}">Cancel</button>`);
+}
+
+/* ---------- actions ---------- */
+const actions = {
+  tab(id){ ui.tab = id; closeSheet(); render(); window.scrollTo(0,0); },
+  close(){ closeSheet(); },
+  'open-debt'(id){ sheetDebt(id); },
+  'edit-debt'(id){ sheetEdit(id || null); },
+  'save-debt'(id){
+    const name = $('#fName').value.trim(); if (!name) return alert('Give it a name.');
+    const kind = $('#fKind').value, balRaw = $('#fBal').value.trim(), due = parseInt($('#fDue').value, 10);
+    const fields = { name, kind, balance: kind === 'bill' || balRaw === '' ? null : round2(num(balRaw)), payment: round2(num($('#fPay').value)),
+      freq: $('#fFreq').value, dueDay: due >= 1 && due <= 31 ? due : null, apr: $('#fApr').value.trim() === '' ? '' : num($('#fApr').value),
+      deadline: $('#fDead').value, endDate: $('#fEnd').value, note: $('#fNote').value.trim() };
+    if (id){ const x = debt(id); Object.assign(x, fields); if (x.balance !== null && (!x.start || x.balance > x.start)) x.start = x.balance; }
+    else { id = uid(); state.debts.push(Object.assign({id, start: fields.balance, history:[]}, fields)); }
+    save(); render(); sheetDebt(id);
+  },
+  'del-debt'(id){ const x = debt(id); if (!confirm('Delete ' + x.name + '?')) return; state.debts = state.debts.filter(d => d.id !== id); save(); closeSheet(); render(); },
+  'mark-paid'(id){
+    const x = debt(id), amt = round2(num($('#payAmt').value)), date = $('#payDate').value || iso(today());
+    if (amt <= 0) return alert('Enter the amount you paid.');
+    x.history.push({id:uid(), date, amount:amt});
+    if (x.balance !== null && x.balance !== undefined) x.balance = Math.max(0, round2(x.balance - amt));
+    save(); render(); sheetDebt(id);
+  },
+  'del-pay'(id, el){
+    const x = debt(id), h = x.history.find(p => p.id === el.dataset.pid); if (!h || !confirm('Remove this payment?')) return;
+    x.history = x.history.filter(p => p !== h);
+    if (x.balance !== null && x.balance !== undefined) x.balance = round2(x.balance + h.amount);
+    save(); render(); sheetDebt(id);
+  },
+  'log-week'(){
+    const s = computeSplit(); if (!s.dep) return alert('Type this Friday\'s deposit first.');
+    const wk = iso(weekStart()), old = state.weeks.find(w => w.week === wk);
+    const apply = (w, sign) => { acct('payments').balance = round2(acct('payments').balance + sign * w.bills); acct('savings').balance = round2(acct('savings').balance + sign * w.family);
+      acct('truck').balance = round2(acct('truck').balance + sign * w.truck); acct('personal').balance = round2(acct('personal').balance + sign * w.personal); };
+    if (old){ if (!confirm('Replace this week\'s log?')) return; apply(old, -1); state.weeks = state.weeks.filter(w => w !== old); }
+    const w = {week:wk, date:iso(today()), deposit:s.dep, bills:s.bills, family:s.fam, truck:s.trk, personal:s.personal};
+    state.weeks.push(w); apply(w, 1); save(); render();
+  },
+  'edit-fund'(k){
+    const f = state.funds[k];
+    openSheet(`<div class="mid">${esc(f.name)}</div>
+      <label class="field"><span>Goal</span><input id="gTarget" inputmode="decimal" value="${f.target || ''}" placeholder="$0"></label>
+      <label class="field"><span>Weekly amount</span><input id="gWeekly" inputmode="decimal" value="${f.weekly || ''}" placeholder="$0"></label>
+      <div class="hint">The balance comes from your ${esc(acct(f.account).name)} account on the Accounts tab.</div>
+      <button class="btn-green btn-block" data-act="save-fund" data-id="${k}">Save</button><button class="btn-block" data-act="close">Cancel</button>`);
+  },
+  'save-fund'(k){ const f = state.funds[k]; f.target = Math.max(1, num($('#gTarget').value)); f.weekly = Math.max(0, num($('#gWeekly').value)); save(); closeSheet(); render(); },
+  'add-exp'(){
+    openSheet(`<div class="mid">Log spending</div>
+      <input id="eAmt" class="money-input" inputmode="decimal" placeholder="$0">
+      <label class="field"><span>Category</span><select id="eCat">${CATS.map(c => `<option>${c}</option>`).join('')}</select></label>
+      <label class="field"><span>What was it?</span><input id="eNote" placeholder="Optional"></label>
+      <label class="field"><span>Date</span><input id="eDate" type="date" value="${iso(today())}"></label>
+      <button class="btn-green btn-block" data-act="save-exp">Save</button><button class="btn-block" data-act="close">Cancel</button>`);
+    setTimeout(() => $('#eAmt') && $('#eAmt').focus(), 50);
+  },
+  'save-exp'(){ const amt = round2(num($('#eAmt').value)); if (amt <= 0) return alert('Enter an amount.');
+    state.spending.push({id:uid(), amount:amt, cat:$('#eCat').value, note:$('#eNote').value.trim(), date:$('#eDate').value || iso(today())}); save(); closeSheet(); render(); },
+  'del-exp'(id){ if (!confirm('Delete this entry?')) return; state.spending = state.spending.filter(e => e.id !== id); save(); render(); },
+  'edit-limit'(c){
+    openSheet(`<div class="mid">${esc(c)} weekly limit</div>
+      <input id="lAmt" class="money-input" inputmode="decimal" placeholder="No limit" value="${state.limits[c] || ''}">
+      <div class="hint">Green until 75%, yellow up to the limit, red once you're over. Leave it empty for no limit.</div>
+      <button class="btn-green btn-block" data-act="save-limit" data-id="${esc(c)}">Save</button><button class="btn-block" data-act="close">Cancel</button>`);
+  },
+  'save-limit'(c){ const v = num($('#lAmt').value); if (v > 0) state.limits[c] = v; else delete state.limits[c]; save(); closeSheet(); render(); },
+  export(){
+    const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'financial-freedom-backup-' + iso(today()) + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  },
+  import(){ $('#importFile').click(); },
+  reset(){ if (!confirm('Erase everything and go back to the starting data?')) return; state = seed(); ui.deposit = ''; save(); render(); }
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const fn = actions[el.dataset.act]; if (fn){ e.preventDefault(); fn(el.dataset.id, el, e); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'deposit'){ ui.deposit = e.target.value; updateSplit(); }
+  if (e.target.id === 'proj'){ const x = debt(e.target.dataset.id); $('#projOut').innerHTML = projText(x, +e.target.value); }
+});
+document.addEventListener('change', e => {
+  if (e.target.classList.contains('acct-input')){
+    const a = acct(e.target.dataset.id); a.balance = round2(num(e.target.value)); e.target.value = a.balance ? a.balance.toFixed(2) : '';
+    save(); $('#acctTotal').textContent = fmt(state.accounts.reduce((s,x) => s + x.balance, 0));
+  }
+});
+$('#importFile').addEventListener('change', e => {
+  const file = e.target.files[0]; if (!file) return;
+  const r = new FileReader();
+  r.onload = () => { try { const s = JSON.parse(r.result); if (!s || !Array.isArray(s.debts) || !Array.isArray(s.accounts)) throw 0;
+      if (!confirm('Replace everything with this backup?')) return; state = s; save(); render(); alert('Backup restored.'); }
+    catch(err){ alert('That file isn\'t a Financial Freedom backup.'); } e.target.value = ''; };
+  r.readAsText(file);
+});
+
+render();
+</script>
+</body>
+</html>
