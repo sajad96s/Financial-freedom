@@ -1,12 +1,10 @@
 // Firebase settings for sharing between your phones.
-// Paste the values from Firebase console → Project settings → Your apps → Web app → firebaseConfig.
 // These values are not secret: the Firestore rules (firestore.rules) are what keep your data private.
-// Until real values are filled in, sharing stays off and the app keeps everything on the phone.
 window.FF_FIREBASE_CONFIG = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
-  projectId: "PASTE_PROJECT_ID",
-  storageBucket: "PASTE_PROJECT_ID.appspot.com",
-  messagingSenderId: "PASTE_SENDER_ID",
-  appId: "PASTE_APP_ID"
+  apiKey: "AIzaSyDcmD3RKLeRDA7lPH36dVscNfSXSfGRfgo",
+  authDomain: "financial-freedom-e3997.firebaseapp.com",
+  projectId: "financial-freedom-e3997",
+  storageBucket: "financial-freedom-e3997.firebasestorage.app",
+  messagingSenderId: "437359220216",
+  appId: "1:437359220216:web:4a265dfce54cd7d6e6720d"
 };
