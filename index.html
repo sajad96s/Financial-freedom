@@ -8,8 +8,10 @@
 <meta name="apple-mobile-web-app-title" content="Financial Freedom">
 <meta name="theme-color" content="#0a0f0c">
 <title>Financial Freedom</title>
-<link rel="apple-touch-icon" href="logo.png">
-<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
 :root{--bg:#0a0f0c;--card:#141b17;--card2:#1c2520;--line:#26322b;--text:#eef5f0;--muted:#8c9c93;--green:#22c55e;--red:#f05252;--yellow:#f5b014;--blue:#38bdf8;--purple:#a78bfa;--pink:#f472b6;--orange:#fb923c;--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;margin:0}
@@ -175,9 +177,7 @@ pre.code{font-size:11px;background:var(--card2);border-radius:10px;padding:10px;
 </head>
 <body>
 <header>
-  <img src="logo.png" alt="" width="38" height="38" style="border-radius:11px;object-fit:cover"
-    onerror="if(!this.dataset.f){this.dataset.f=1;this.src='logo.png.png'}else if(this.dataset.f==1){this.dataset.f=2;this.src='logo.png.PNG'}"
-    onload="document.querySelectorAll('link[rel=icon],link[rel=apple-touch-icon]').forEach(l=>l.href=this.src)">
+  <img src="logo.svg" alt="" width="38" height="38" style="border-radius:11px;display:block">
   <div><h1>Financial Freedom</h1><div class="sub" id="weeklabel"></div></div>
   <div id="syncDot" data-act="sync-setup"><i></i><span>Shared</span></div>
 </header>
