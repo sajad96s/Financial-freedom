@@ -192,6 +192,7 @@ pre.code{font-size:11px;background:var(--card2);border-radius:10px;padding:10px;
 <input type="file" id="camFile" accept="image/*" capture="environment" style="display:none">
 <input type="file" id="libFile" accept="image/*" style="display:none">
 
+<script src="firebase-config.js"></script>
 <script>
 "use strict";
 const KEY = 'financial-freedom-v1';
@@ -683,7 +684,7 @@ function viewAccounts(){
   <div class="acct-grid">${state.accounts.map(a => `<div class="acard"><div class="row">${acctIco(a.id)}<span class="small muted">Wells Fargo</span></div>
     <div><div style="font-weight:700" class="ellip">${esc(a.name)}</div><div class="small muted ellip">${esc(a.note)}</div></div>
     <input class="acct-input" data-id="${a.id}" inputmode="decimal" value="${a.balance ? a.balance.toFixed(2) : ''}" placeholder="$0" aria-label="${esc(a.name)} balance"></div>`).join('')}</div>
-  <div class="card"><div class="row"><div class="li">${ico('cloud','#38bdf8')}<div><div style="font-weight:700">Share with your wife</div><div class="small muted" id="syncLine">${esc(syncLine())}</div></div></div><button class="btn-small" data-act="sync-setup">${sync.cfg ? 'Manage' : 'Set up'}</button></div></div>
+  <div class="card"><div class="row"><div class="li">${ico('cloud','#38bdf8')}<div><div style="font-weight:700">Share with your wife</div><div class="small muted" id="syncLine">${esc(syncLine())}</div></div></div><button class="btn-small" data-act="sync-setup">${sync.cfg ? 'Manage' : 'Sign in'}</button></div></div>
   <div class="card"><div class="label">Backup</div><div class="hint" style="margin:6px 0 12px">Everything is saved on this phone. Make a backup file now and then, so nothing gets lost. Receipt photos aren't in the backup file.</div>
     <div class="grid2"><button data-act="export">Save backup</button><button data-act="import">Restore backup</button></div>
     <button class="btn-block" data-act="paste" style="margin-top:10px">Paste backup text</button>
@@ -1001,14 +1002,19 @@ function parseReceipt(text){
   return {store:s.store, date:d, total:t.total, status, missing:[...new Set(missing)], text, why: status === 'failed' ? "I couldn't find a store or total on this one. Type the details in below. The photo is still attached." : ''};
 }
 
-/* ---------- sharing / sync (Firebase, set up once in Accounts) ---------- */
-const SYNC_KEY = 'ff-sync', UPLOAD_KEY = 'ff-uploads';
+/* ---------- sharing / sync (Firebase email + password, one shared household) ---------- */
+const SYNC_KEY = 'ff-sync', UPLOAD_KEY = 'ff-uploads', HOUSEHOLD = 'family';
 const readJSON = k => { try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } };
-const sync = { cfg: readJSON(SYNC_KEY), status:'off', msg:'', last:0, fs:null, db:null, ref:null, unsub:null, busy:false, again:false, timer:null, retry:null, ready:null };
-const receiptRef = rid => sync.fs.doc(sync.db, 'households', sync.cfg.hid, 'receipts', rid);
+const FB_CONFIG = window.FF_FIREBASE_CONFIG || null;
+const fbConfigured = () => !!(FB_CONFIG && FB_CONFIG.apiKey && FB_CONFIG.projectId && FB_CONFIG.appId && !/PASTE/i.test(FB_CONFIG.apiKey + FB_CONFIG.projectId + FB_CONFIG.appId));
+let savedSync = readJSON(SYNC_KEY); if (savedSync && !savedSync.email) { savedSync = null; try { localStorage.removeItem(SYNC_KEY); } catch(e){} } // drop the old invite-code setup
+const sync = { cfg: fbConfigured() ? savedSync : null, user:null, status:'off', msg:'', last:0, fb:null, fs:null, db:null, ref:null, unsub:null, busy:false, again:false, timer:null, retry:null, ready:null };
+const receiptRef = rid => sync.fs.doc(sync.db, 'households', HOUSEHOLD, 'receipts', rid);
+const DENIED = "This account isn't allowed in. Check that its email is in the Firestore rules and the rules are published.";
 function syncLine(){
-  if (!sync.cfg) return 'Not set up. Everything stays on this phone.';
-  if (sync.status === 'ok') return 'On · synced ' + (sync.last ? new Date(sync.last).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : 'just now');
+  if (!sync.cfg) return fbConfigured() ? 'Not signed in. Everything stays on this phone.' : 'Not connected to Firebase yet.';
+  if (sync.status === 'verify') return 'Waiting for you to confirm your email.';
+  if (sync.status === 'ok') return 'On as ' + sync.cfg.email + ' · synced ' + (sync.last ? new Date(sync.last).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : 'just now');
   if (sync.status === 'connecting') return 'Connecting…';
   if (sync.status === 'offline') return 'Offline. Changes will sync when you\'re back online.';
   if (sync.status === 'error') return 'Problem: ' + sync.msg;
@@ -1021,40 +1027,62 @@ function setSync(status, msg){
   const l = $('#syncLine'); if (l) l.textContent = syncLine();
   const s = $('#syncStatus'); if (s) s.textContent = syncLine();
 }
-function schedulePush(){ if (!sync.cfg) return; clearTimeout(sync.timer); sync.timer = setTimeout(pushNow, 1200); }
+function schedulePush(){ if (!sync.cfg) return; clearTimeout(sync.timer); sync.timer = setTimeout(() => pushNow().catch(() => {}), 1200); }
 const isPristine = s => !s.debts.length && !s.spending.length && !s.weeks.length && !(s.subs || []).length && s.accounts.every(a => !a.balance);
 function applyShared(remote){
   const merged = mergeStates(state, remote);
   if (canon(merged) !== canon(state)){ state = merged; saveQuiet(); safeRender(); }
   return canon(merged) !== canon(normalize(clone(remote))); // this phone has something the shared copy doesn't
 }
+const AUTH_MSG = {
+  'auth/invalid-email':'That email address doesn\'t look right.', 'auth/missing-password':'Type your password.',
+  'auth/invalid-credential':'Wrong email or password.', 'auth/wrong-password':'Wrong email or password.', 'auth/user-not-found':'No account with that email. Tap Create account first.',
+  'auth/email-already-in-use':'That email already has an account. Tap Sign in instead.', 'auth/weak-password':'Use a password with at least 6 characters.',
+  'auth/too-many-requests':'Too many tries. Wait a few minutes and try again.', 'auth/network-request-failed':'No internet connection.',
+  'auth/operation-not-allowed':'Email/Password sign-in is turned off in Firebase (Authentication → Sign-in method).',
+  'auth/admin-restricted-operation':'New accounts are turned off in Firebase (Authentication → Settings → User actions).',
+  'auth/configuration-not-found':'Authentication isn\'t set up in this Firebase project yet.', 'auth/invalid-api-key':'The Firebase config in firebase-config.js is wrong.'
+};
+const authMsg = e => AUTH_MSG[e && e.code] || (e && e.message) || String(e);
+async function fbLoad(){
+  if (sync.fb) return sync.fb;
+  const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  const [appM, authM, fs] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
+  const app = appM.getApps().find(a => a.name === 'ff') || appM.initializeApp(FB_CONFIG, 'ff');
+  const auth = authM.getAuth(app);
+  await new Promise(res => { const off = authM.onAuthStateChanged(auth, () => { off(); res(); }); }); // wait for the saved login to load
+  sync.fs = fs; sync.db = fs.getFirestore(app);
+  return (sync.fb = {authM, auth, fs});
+}
+function disconnect(){ if (sync.unsub) sync.unsub(); clearTimeout(sync.retry); clearTimeout(sync.timer); sync.unsub = null; sync.ref = null; }
 async function syncStart(){
-  if (!sync.cfg) return;
+  if (!sync.cfg || !fbConfigured()) return;
   let done; sync.ready = new Promise(r => done = r);
   setSync('connecting');
   try {
-    const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
-    const [appM, authM, fs] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
-    const old = appM.getApps().find(a => a.name === 'ff'); if (old) await appM.deleteApp(old);
-    const app = appM.initializeApp(sync.cfg.config, 'ff');
-    await authM.signInAnonymously(authM.getAuth(app));
-    sync.fs = fs; sync.db = fs.getFirestore(app); sync.ref = fs.doc(sync.db, 'households', sync.cfg.hid);
+    const {auth, fs} = await fbLoad();
+    const user = auth.currentUser; sync.user = user;
+    if (!user){ sync.cfg = null; localStorage.removeItem(SYNC_KEY); setSync('off'); safeRender(); return; }
+    if (!user.emailVerified){ setSync('verify'); return; }
+    disconnect();
+    sync.ref = fs.doc(sync.db, 'households', HOUSEHOLD);
     const snap = await fs.getDoc(sync.ref);
     if (snap.exists()){
       const remote = normalize(JSON.parse(snap.data().state));
       if (isPristine(state)){ state = remote; saveQuiet(); safeRender(); } else applyShared(remote);
     }
     await pushNow();
-    if (sync.unsub) sync.unsub();
     sync.unsub = fs.onSnapshot(sync.ref, s => {
       if (s.metadata.hasPendingWrites || !s.exists()) return;
       try { if (applyShared(JSON.parse(s.data().state))) schedulePush(); sync.last = Date.now(); setSync('ok'); } catch(e){}
-    }, e => setSync('error', e.code === 'permission-denied' ? 'Firebase said no. Check the rules in the setup steps.' : e.message));
+    }, e => setSync('error', e.code === 'permission-denied' ? DENIED : e.message));
     uploadPending();
-    setSync('ok');
+    if (sync.status !== 'error') setSync('ok');
   } catch(e){
-    const off = !navigator.onLine || /network|fetch|failed to fetch|offline|unavailable|import/i.test(String(e && (e.code || e.message)));
-    setSync(off ? 'offline' : 'error', e.code === 'auth/operation-not-allowed' || e.code === 'auth/admin-restricted-operation' ? 'Turn on Anonymous sign-in in Firebase (see setup steps).' : e.code === 'permission-denied' ? 'Firebase said no. Check the rules in the setup steps.' : (e.message || String(e)));
+    sync.ref = null;
+    if (e.code === 'permission-denied'){ setSync('error', DENIED); return; }
+    const off = !navigator.onLine || /network|fetch|offline|unavailable|import/i.test(String(e && (e.code || e.message)));
+    setSync(off ? 'offline' : 'error', authMsg(e));
     clearTimeout(sync.retry); sync.retry = setTimeout(syncStart, 30000);
   } finally { done(); }
 }
@@ -1067,14 +1095,15 @@ async function pushNow(){
     await fs.runTransaction(sync.db, async tx => {
       const s = await tx.get(sync.ref);
       merged = s.exists() ? mergeStates(state, JSON.parse(s.data().state)) : clone(state);
-      tx.set(sync.ref, {state: JSON.stringify(merged), u: fs.serverTimestamp()});
+      tx.set(sync.ref, {state: JSON.stringify(merged), u: fs.serverTimestamp(), by: sync.cfg.email});
     });
     const m2 = mergeStates(state, merged);
     if (canon(m2) !== canon(state)){ state = m2; saveQuiet(); safeRender(); }
     sync.last = Date.now(); setSync('ok');
     uploadPending();
   } catch(e){
-    setSync(navigator.onLine ? 'error' : 'offline', e.code === 'permission-denied' ? 'Firebase said no. Check the rules in the setup steps.' : e.message);
+    if (e.code === 'permission-denied'){ setSync('error', DENIED); throw e; }
+    setSync(navigator.onLine ? 'error' : 'offline', e.message);
     clearTimeout(sync.retry); sync.retry = setTimeout(pushNow, 30000);
   } finally { sync.busy = false; if (sync.again){ sync.again = false; schedulePush(); } }
 }
@@ -1096,57 +1125,50 @@ function forgetReceipt(rid){
   try { localStorage.setItem(UPLOAD_KEY, JSON.stringify((readJSON(UPLOAD_KEY) || []).filter(x => x !== rid))); } catch(e){}
   if (sync.ref) sync.fs.deleteDoc(receiptRef(rid)).catch(() => {});
 }
-function parseFirebaseConfig(text){
-  const cfg = {}, re = /["']?(apiKey|authDomain|projectId|storageBucket|messagingSenderId|appId)["']?\s*:\s*["']([^"']+)["']/g; let m;
-  while ((m = re.exec(String(text)))) cfg[m[1]] = m[2];
-  if (!cfg.apiKey || !cfg.projectId || !cfg.appId) return null;
-  if (!cfg.authDomain) cfg.authDomain = cfg.projectId + '.firebaseapp.com';
-  return cfg;
+function signedIn(user){
+  sync.cfg = {email: user.email}; localStorage.setItem(SYNC_KEY, JSON.stringify(sync.cfg));
+  for (const e of state.spending) if (e.rid) queueUpload(e.rid); // share receipts scanned before signing in
 }
-const inviteCode = () => 'FF1-' + btoa(JSON.stringify({c: sync.cfg.config, h: sync.cfg.hid}));
-function readInvite(text){ try { const o = JSON.parse(atob(String(text).trim().replace(/^FF1-/, '').replace(/\s/g, ''))); return o && o.c && o.c.apiKey && o.h ? {config:o.c, hid:o.h} : null; } catch(e){ return null; } }
-function newHouseholdId(){ const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); }
-const RULES = `rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /households/{hid} {
-      allow get, create, update: if request.auth != null && hid.size() >= 20;
-      match /receipts/{rid} {
-        allow read, write: if request.auth != null && hid.size() >= 20;
-      }
-    }
+function sheetSync(err){
+  const errBox = err ? `<div class="note red">${esc(err)}</div>` : '';
+  const head = (title, sub) => `<div class="li">${ico('cloud','#38bdf8','lg')}<div><div class="mid">${title}</div><div class="small muted" id="syncStatus">${esc(sub)}</div></div></div>`;
+  if (!fbConfigured()){
+    openSheet(`${head('Share with your wife', 'Not connected to Firebase yet')}
+      <div class="hint">Sharing needs your Firebase project's config in the <b>firebase-config.js</b> file of this app. Once it's there, both of you can sign in here with your own email and password.</div>
+      <button class="btn-block" data-act="close">OK</button>`);
+    return;
   }
-}`;
-function sheetSync(){
+  if (sync.cfg && sync.status === 'verify'){
+    openSheet(`${head('Confirm your email', 'Signed in as ' + sync.cfg.email)}${errBox}
+      <div class="hint">We sent a link to <b style="color:var(--text)">${esc(sync.cfg.email)}</b>. Open it (check spam too), tap the link, then come back and tap the button below. Sharing turns on once your email is confirmed.</div>
+      <button class="btn-green btn-block" data-act="sync-verified">I've confirmed my email</button>
+      <button class="btn-block" data-act="sync-resend">Send the email again</button>
+      <button class="btn-red btn-block" data-act="sync-signout">Sign out</button>`);
+    return;
+  }
   if (sync.cfg){
-    openSheet(`<div class="li">${ico('cloud','#38bdf8','lg')}<div><div class="mid">Sharing is on</div><div class="small muted" id="syncStatus">${esc(syncLine())}</div></div></div>
+    openSheet(`${head('Sharing is on', syncLine())}${errBox}
       <div class="hint">Spending, receipts, bills, balances and goals sync between your phones. Receipt photos load on the other phone when you open them.</div>
-      <div class="card"><div class="label">Invite code for your wife's phone</div>
-        <textarea id="inviteBox" rows="4" readonly style="font-size:12px;font-family:ui-monospace,monospace;margin-top:8px">${esc(inviteCode())}</textarea>
-        <button class="btn-green btn-block" data-act="copy-invite" style="margin-top:10px">Copy invite code</button>
-        <div class="hint" style="margin-top:8px">Send it to her. On her phone: Accounts → Share with your wife → Join with a code → paste. Keep it private: anyone with this code can see your money info.</div></div>
+      <div class="hint">Your wife signs in on her phone with her own email and password: Accounts → Share with your wife.</div>
       <button class="btn-block" data-act="sync-now">Sync now</button>
-      <button class="btn-red btn-block" data-act="sync-stop">Stop sharing on this phone</button>
+      <button class="btn-red btn-block" data-act="sync-signout">Sign out on this phone</button>
       <button class="btn-block" data-act="close">Done</button>`);
     return;
   }
-  openSheet(`<div class="li">${ico('cloud','#38bdf8','lg')}<div><div class="mid">Share with your wife</div><div class="small muted">Both phones see the same spending, receipts and bills</div></div></div>
-    <div class="card"><div class="label">Join with a code</div><div class="hint" style="margin:6px 0 10px">Already set up on the other phone? Paste the invite code from it.</div>
-      <textarea id="joinBox" rows="3" placeholder="FF1-…" style="font-size:13px;font-family:ui-monospace,monospace"></textarea>
-      <button class="btn-green btn-block" data-act="sync-join" style="margin-top:10px">Join</button></div>
-    <div class="card"><div class="label">First phone: set up sharing</div>
-      <div class="hint" style="margin:6px 0 10px">Sharing uses a free Google Firebase project that belongs to you. It takes about 5 minutes, once.</div>
-      <details><summary>Show the steps</summary><ol class="hint">
-        <li>On a computer, go to <b>console.firebase.google.com</b> and click <b>Create a project</b> (Analytics not needed).</li>
-        <li><b>Build → Authentication → Get started</b>, then turn on <b>Anonymous</b>.</li>
-        <li><b>Build → Firestore Database → Create database</b> (production mode, any location).</li>
-        <li>In Firestore, open <b>Rules</b>, replace everything with the rules below, and <b>Publish</b>.</li>
-        <li><b>Project settings</b> (gear) → <b>Your apps</b> → web icon <b>&lt;/&gt;</b> → register the app → copy the <b>firebaseConfig</b> block and paste it below.</li>
-      </ol>
-      <pre class="code">${esc(RULES)}</pre><button class="btn-small btn-block" data-act="copy-rules" style="margin-top:8px">Copy rules</button></details>
-      <textarea id="cfgBox" rows="5" placeholder="Paste firebaseConfig here: { apiKey: &quot;…&quot;, projectId: &quot;…&quot;, appId: &quot;…&quot; }" style="font-size:13px;font-family:ui-monospace,monospace;margin-top:12px"></textarea>
-      <button class="btn-green btn-block" data-act="sync-create" style="margin-top:10px">Turn on sharing</button></div>
-    <button class="btn-block" data-act="close">Not now</button>`);
+  openSheet(`${head('Share with your wife', 'Each of you signs in with your own account')}${errBox}
+    <label class="field"><span>Email</span><input id="sEmail" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="you@example.com"></label>
+    <label class="field"><span>Password</span><input id="sPass" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
+    <button class="btn-green btn-block" data-act="sync-signin">Sign in</button>
+    <button class="btn-block" data-act="sync-signup">Create account</button>
+    <button class="btn-block btn-small" data-act="sync-forgot" style="background:none;color:var(--muted)">Forgot password?</button>
+    <div class="hint">Only the two emails listed in your Firestore rules can see the shared data. Anything already on this phone is combined with it, nothing is erased.</div>`);
+}
+async function authAction(fn){
+  const email = ($('#sEmail') || {}).value?.trim(), pass = ($('#sPass') || {}).value || '';
+  const btns = document.querySelectorAll('#sheetBody button'); btns.forEach(b => b.disabled = true);
+  try { await fn(email, pass); }
+  catch(e){ sheetSync(authMsg(e)); if (email && $('#sEmail')) $('#sEmail').value = email; }
+  finally { btns.forEach(b => b.disabled = false); }
 }
 async function copyText(text, done){
   try { await navigator.clipboard.writeText(text); toast(done); }
@@ -1292,25 +1314,24 @@ const actions = {
   zoom(_, el){ const z = document.createElement('div'); z.className = 'zoom'; z.dataset.act = 'unzoom'; z.innerHTML = `<img src="${el.src}" alt="Receipt">`; document.body.appendChild(z); },
   unzoom(_, el){ el.remove(); },
   'sync-setup'(){ sheetSync(); },
-  'copy-rules'(){ copyText(RULES, 'Rules copied'); },
-  'copy-invite'(){ copyText(inviteCode(), 'Invite code copied'); },
-  'sync-create'(){
-    const config = parseFirebaseConfig($('#cfgBox').value);
-    if (!config) return alert('That doesn\'t look like a firebaseConfig. It needs apiKey, projectId and appId.');
-    sync.cfg = {config, hid: newHouseholdId()}; localStorage.setItem(SYNC_KEY, JSON.stringify(sync.cfg));
-    for (const e of state.spending) if (e.rid) queueUpload(e.rid);
-    sheetSync(); syncStart(); render();
-  },
-  'sync-join'(){
-    const cfg = readInvite($('#joinBox').value); if (!cfg) return alert('That code didn\'t work. Copy the whole code from the other phone and try again.');
-    if (!isPristine(state) && !confirm('This phone already has data. It will be combined with the shared data. Continue?')) return;
-    sync.cfg = cfg; localStorage.setItem(SYNC_KEY, JSON.stringify(cfg));
-    sheetSync(); syncStart(); render();
-  },
-  'sync-now'(){ if (!sync.ref) syncStart(); else pushNow(); toast('Syncing…'); },
-  'sync-stop'(){ if (!confirm('Stop sharing on this phone? Your data stays on this phone.')) return;
-    if (sync.unsub) sync.unsub(); clearTimeout(sync.retry); clearTimeout(sync.timer);
-    Object.assign(sync, {cfg:null, ref:null, unsub:null}); localStorage.removeItem(SYNC_KEY); setSync('off'); closeSheet(); render(); },
+  'sync-signin'(){ authAction(async (email, pass) => {
+    const {authM, auth} = await fbLoad(); const cred = await authM.signInWithEmailAndPassword(auth, email, pass);
+    signedIn(cred.user); await syncStart(); sheetSync(); render(); }); },
+  'sync-signup'(){ authAction(async (email, pass) => {
+    const {authM, auth} = await fbLoad(); const cred = await authM.createUserWithEmailAndPassword(auth, email, pass);
+    await authM.sendEmailVerification(cred.user); signedIn(cred.user); await syncStart(); sheetSync(); render(); }); },
+  'sync-forgot'(){ authAction(async email => {
+    if (!email) throw {code:'auth/invalid-email'};
+    const {authM, auth} = await fbLoad(); await authM.sendPasswordResetEmail(auth, email); toast('Reset email sent to ' + email); }); },
+  'sync-verified'(){ authAction(async () => {
+    const {auth} = await fbLoad(); await auth.currentUser.reload();
+    if (!auth.currentUser.emailVerified) throw {message:"It still says your email isn't confirmed. Tap the link in the email first."};
+    await auth.currentUser.getIdToken(true); await syncStart(); sheetSync(); render(); }); },
+  'sync-resend'(){ authAction(async () => { const {authM, auth} = await fbLoad(); await authM.sendEmailVerification(auth.currentUser); toast('Email sent'); }); },
+  'sync-now'(){ if (!sync.ref) syncStart(); else pushNow().catch(() => {}); toast('Syncing…'); },
+  'sync-signout'(){ if (!confirm('Sign out on this phone? Your data stays on this phone.')) return;
+    disconnect(); if (sync.fb) sync.fb.authM.signOut(sync.fb.auth).catch(() => {});
+    sync.cfg = null; localStorage.removeItem(SYNC_KEY); setSync('off'); closeSheet(); render(); },
   export(){
     const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'financial-freedom-backup-' + iso(today()) + '.json';
@@ -1365,7 +1386,7 @@ function restoreFrom(text){
   const del = state.deleted;
   state = normalize(s); state.deleted = Object.assign({}, del, state.deleted); save(); closeSheet(); render(); alert('Backup restored.');
 }
-window.addEventListener('online', () => { if (sync.cfg){ if (!sync.ref) syncStart(); else pushNow(); } });
+window.addEventListener('online', () => { if (sync.cfg){ if (!sync.ref) syncStart(); else pushNow().catch(() => {}); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ if (ui.tab === 'home' || ui.tab === 'spending') safeRender(); if (sync.ref) uploadPending(); } });
 
 render(true);

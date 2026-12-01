@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Financial Freedom: only your two accounts can read or write the shared household.
+// 1. Replace the two emails below with yours (all lowercase).
+// 2. Paste this whole file into Firebase console → Firestore Database → Rules, then tap Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isFamily() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'your-email@example.com',
+          'wife-email@example.com'
+        ];
+    }
+
+    // The shared household data (budgets, spending, debts, balances, goals)
+    match /households/family {
+      allow read, write: if isFamily();
+
+      // Receipt photos attached to purchases
+      match /receipts/{receiptId} {
+        allow read, write: if isFamily();
+      }
+    }
+
+    // Everything else is locked.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
