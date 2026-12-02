@@ -808,13 +808,44 @@ const idb = (() => {
   const run = (mode, fn) => open().then(db => new Promise((res, rej) => { const tx = db.transaction('imgs', mode), q = fn(tx.objectStore('imgs')); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); }));
   return { get: k => run('readonly', s => s.get(k)), put: (k, v) => run('readwrite', s => s.put(v, k)), del: k => run('readwrite', s => s.delete(k)) };
 })();
-const imgCache = {};
+const imgCache = {}, thumbCache = {};
 async function loadReceipt(rid){
   if (imgCache[rid]) return imgCache[rid];
   let d = await idb.get(rid).catch(() => null);
-  if (!d && sync.cfg){ try { await Promise.race([sync.ready, new Promise(r => setTimeout(r, 8000))]); if (sync.ref){ const s = await sync.fs.getDoc(receiptRef(rid)); if (s.exists()){ d = s.data().data; idb.put(rid, d).catch(() => {}); } } } catch(e){} }
+  if (!d && sync.cfg){ try { if (!cloud.ready()) await Promise.race([sync.ready, new Promise(r => setTimeout(r, 8000))]); if (cloud.ready()){ d = await cloud.get('receipts', rid); if (d) idb.put(rid, d).catch(() => {}); } } catch(e){} }
   if (d) imgCache[rid] = d;
   return d || null;
+}
+/* small previews for the receipt folders: kept in IndexedDB as 't:' + rid and in households/family/thumbs */
+async function makePreview(src){
+  const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('bad image')); im.src = src; });
+  return drawScaled(img, 320, 320).toDataURL('image/jpeg', .6);
+}
+async function keepPhoto(full){
+  const rid = uid() + uid(), thumb = await makePreview(full);
+  imgCache[rid] = full; thumbCache[rid] = thumb;
+  try { await idb.put(rid, full); await idb.put('t:' + rid, thumb); } catch(e){}
+  queueUpload(rid);
+  return {rid, rbytes: full.length + thumb.length};
+}
+const thumbJobs = {};
+function loadThumb(rid){
+  if (thumbCache[rid]) return Promise.resolve(thumbCache[rid]);
+  return thumbJobs[rid] || (thumbJobs[rid] = (async () => {
+    let t = await idb.get('t:' + rid).catch(() => null);
+    if (!t && cloud.ready()) t = await cloud.get('thumbs', rid).catch(() => null);
+    if (t) idb.put('t:' + rid, t).catch(() => {});
+    else {
+      const full = await loadReceipt(rid);
+      if (!full) return null;
+      try { t = await makePreview(full); } catch(e){ return null; }
+      idb.put('t:' + rid, t).catch(() => {});
+      if (cloud.ready()) cloud.put('thumbs', rid, t).catch(() => {});
+      const e = state.spending.find(x => x.rid === rid);
+      if (e && !e.rbytes){ e.rbytes = full.length + t.length; save(); }
+    }
+    return (thumbCache[rid] = t);
+  })().finally(() => { delete thumbJobs[rid]; }));
 }
 
 /* ---------- receipt scanner ---------- */
@@ -1009,7 +1040,14 @@ const FB_CONFIG = window.FF_FIREBASE_CONFIG || null;
 const fbConfigured = () => !!(FB_CONFIG && FB_CONFIG.apiKey && FB_CONFIG.projectId && FB_CONFIG.appId && !/PASTE/i.test(FB_CONFIG.apiKey + FB_CONFIG.projectId + FB_CONFIG.appId));
 let savedSync = readJSON(SYNC_KEY); if (savedSync && !savedSync.email) { savedSync = null; try { localStorage.removeItem(SYNC_KEY); } catch(e){} } // drop the old invite-code setup
 const sync = { cfg: fbConfigured() ? savedSync : null, user:null, status:'off', msg:'', last:0, fb:null, fs:null, db:null, ref:null, unsub:null, busy:false, again:false, timer:null, retry:null, ready:null };
-const receiptRef = rid => sync.fs.doc(sync.db, 'households', HOUSEHOLD, 'receipts', rid);
+const cloud = { // receipt photos and previews in Firestore; tests swap in window.__FF_TEST__.cloud
+  t: () => window.__FF_TEST__ && window.__FF_TEST__.cloud,
+  ready(){ return !!(sync.ref && (cloud.t() || sync.fs)); },
+  ref: (col, rid) => sync.fs.doc(sync.db, 'households', HOUSEHOLD, col, rid),
+  put(col, rid, data){ return cloud.t() ? cloud.t().put(col, rid, data) : sync.fs.setDoc(cloud.ref(col, rid), {data, u: Date.now()}); },
+  async get(col, rid){ if (cloud.t()) return cloud.t().get(col, rid); const s = await sync.fs.getDoc(cloud.ref(col, rid)); return s.exists() ? s.data().data : null; },
+  del(col, rid){ return cloud.t() ? cloud.t().del(col, rid) : sync.fs.deleteDoc(cloud.ref(col, rid)); }
+};
 const DENIED = "This account isn't allowed in. Check that its email is in the Firestore rules and the rules are published.";
 function syncLine(){
   if (!sync.cfg) return fbConfigured() ? 'Not signed in. Everything stays on this phone.' : 'Not connected to Firebase yet.';
@@ -1110,20 +1148,24 @@ async function pushNow(){
 function queueUpload(rid){ const q = new Set(readJSON(UPLOAD_KEY) || []); q.add(rid); try { localStorage.setItem(UPLOAD_KEY, JSON.stringify([...q])); } catch(e){} uploadPending(); }
 let uploading = false;
 async function uploadPending(){
-  if (!sync.ref || uploading) return; uploading = true;
+  if (!cloud.ready() || uploading) return; uploading = true;
   try {
     for (const rid of readJSON(UPLOAD_KEY) || []){
       const data = imgCache[rid] || await idb.get(rid).catch(() => null);
-      if (data) await sync.fs.setDoc(receiptRef(rid), {data, u: Date.now()});
+      if (data){
+        await cloud.put('receipts', rid, data);
+        const t = thumbCache[rid] || await idb.get('t:' + rid).catch(() => null);
+        if (t) await cloud.put('thumbs', rid, t).catch(() => {}); // fine to miss: rules may not allow previews yet
+      }
       const q = (readJSON(UPLOAD_KEY) || []).filter(x => x !== rid); localStorage.setItem(UPLOAD_KEY, JSON.stringify(q));
     }
   } catch(e){} finally { uploading = false; }
 }
 function forgetReceipt(rid){
   if (!rid) return;
-  delete imgCache[rid]; idb.del(rid).catch(() => {});
+  delete imgCache[rid]; delete thumbCache[rid]; idb.del(rid).catch(() => {}); idb.del('t:' + rid).catch(() => {});
   try { localStorage.setItem(UPLOAD_KEY, JSON.stringify((readJSON(UPLOAD_KEY) || []).filter(x => x !== rid))); } catch(e){}
-  if (sync.ref) sync.fs.deleteDoc(receiptRef(rid)).catch(() => {});
+  if (cloud.ready()){ cloud.del('receipts', rid).catch(() => {}); cloud.del('thumbs', rid).catch(() => {}); }
 }
 function signedIn(user){
   sync.cfg = {email: user.email}; localStorage.setItem(SYNC_KEY, JSON.stringify(sync.cfg));
@@ -1302,9 +1344,8 @@ const actions = {
   async 'save-receipt'(){
     const amount = round2(num($('#rAmt').value)); if (amount <= 0) return alert('Enter the amount.');
     const store = $('#rStore').value.trim(), cat = $('#rCat').value, date = $('#rDate').value || iso(today());
-    let rid = null;
-    if (scan.img){ rid = uid() + uid(); imgCache[rid] = scan.img; try { await idb.put(rid, scan.img); } catch(e){} queueUpload(rid); }
-    state.spending.push({id:uid(), amount, cat, note:store, date, rid});
+    const p = scan.img ? await keepPhoto(scan.img) : {rid: null};
+    state.spending.push(Object.assign({id:uid(), amount, cat, note:store, date}, p));
     if (store) state.merchantCats[mkey(store)] = cat;
     scan.img = null; scan.parsed = null;
     save(); closeSheet();
