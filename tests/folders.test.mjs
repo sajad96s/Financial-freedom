@@ -87,8 +87,7 @@ test('missing: purchase with rid and no photo anywhere → tile and viewer show 
   await page.click('#rcptCard [data-act="rcpt-folder"][data-id="Kids"]');
   await page.waitForSelector('#sheetBody .rthumb.missing');
   await page.click('#sheetBody .rthumb');
-  await page.waitForSelector('.zoom .hint');
-  assert.match(await page.locator('.zoom').innerText(), /isn't on this phone yet/);
+  await page.waitForFunction(() => /isn't on this phone yet/.test(document.querySelector('.zoom')?.innerText || ''));
   await page.click('.zoom [data-act="unzoom"]');
   assert.equal(await page.locator('.zoom').count(), 0);
 }));
