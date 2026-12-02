@@ -75,8 +75,8 @@ h2{font-size:14px;font-weight:700;margin:8px 2px -4px;color:var(--muted);text-tr
 .field{display:flex;flex-direction:column;gap:6px}
 .field span{font-size:13px;color:var(--muted)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-.grid3 button{padding:12px 6px;font-size:14px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid3 button{padding:12px 6px;font-size:14px;display:flex;flex-direction:column;align-items:center;gap:4px;white-space:normal;line-height:1.15;text-align:center}
 input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;height:32px}
 .chart{display:flex;align-items:flex-end;gap:8px;height:130px;margin-top:14px}
 .chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end}
@@ -745,7 +745,7 @@ function receiptStorage(){
 }
 function storageLine(){
   const r = receiptStorage(); if (!r.count) return '';
-  return `<div class="small ${r.pct >= .8 ? 'yellow' : 'muted'}" id="rcptStorage" style="margin:-4px 0 12px">Receipt photos: ${r.count}, about ${Math.round(r.bytes / 1048576)} MB of the free 1 GB${r.pct >= .8 ? '. Storage is getting full. Ask Claude to shrink older photos.' : ''}</div>`;
+  return `<div class="small ${r.pct >= .8 ? 'yellow' : 'muted'}" id="rcptStorage" style="margin:-4px 0 12px">Receipt photos: ${r.count}, about ${Math.max(1, Math.round(r.bytes / 1048576))} MB of the free 1 GB${r.pct >= .8 ? '. Storage is getting full. Ask Claude to shrink older photos.' : ''}</div>`;
 }
 function viewAccounts(){
   const total = state.accounts.reduce((s,a) => s + a.balance, 0);
@@ -772,10 +772,14 @@ function photoSlotHTML(src, missing){
   return `<button class="btn-block btn-ico" data-act="photo-pick">${svg('image')}Add photo</button>`;
 }
 function drawPhotoSlot(src, missing){ const b = $('#photoSlot'); if (b) b.innerHTML = photoSlotHTML(src, missing); }
-async function applyPendingPhoto(e){ // e: the purchase object being saved
-  if (pendingPhoto.mode === 'new'){ const old = e.rid, p = await keepPhoto(pendingPhoto.full); Object.assign(e, p); if (old) forgetReceipt(old); }
-  else if (pendingPhoto.mode === 'remove' && e.rid){ forgetReceipt(e.rid); delete e.rid; delete e.rbytes; }
-  pendingPhoto = {mode:null};
+let savingPhoto = false;
+async function preparePhoto(){ // stores a new photo first; the purchase is changed afterwards, in one go
+  const ph = pendingPhoto; pendingPhoto = {mode:null};
+  return {mode: ph.mode, p: ph.mode === 'new' ? await keepPhoto(ph.full) : null};
+}
+function commitPhoto(e, ph){
+  if (ph.mode === 'new'){ const old = e.rid; Object.assign(e, ph.p); if (old && old !== ph.p.rid) forgetReceipt(old); }
+  else if (ph.mode === 'remove' && e.rid){ forgetReceipt(e.rid); delete e.rid; delete e.rbytes; }
 }
 const sheetOpen = () => !$('#sheet').classList.contains('hidden');
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2000); }
@@ -916,6 +920,7 @@ function loadThumb(rid){
   if (thumbCache[rid]) return Promise.resolve(thumbCache[rid]);
   return thumbJobs[rid] || (thumbJobs[rid] = (async () => {
     let t = await idb.get('t:' + rid).catch(() => null);
+    if (!t && sync.cfg && !cloud.ready() && sync.ready) await Promise.race([sync.ready, new Promise(r => setTimeout(r, 8000))]); // just launched: wait for sharing so the small preview is used
     if (!t && cloud.ready()) t = await cloud.get('thumbs', rid).catch(() => null);
     if (t) idb.put('t:' + rid, t).catch(() => {});
     else {
@@ -925,7 +930,7 @@ function loadThumb(rid){
       idb.put('t:' + rid, t).catch(() => {});
       if (cloud.ready()) cloud.put('thumbs', rid, t).catch(() => {});
       const e = state.spending.find(x => x.rid === rid);
-      if (e && !e.rbytes){ e.rbytes = full.length + t.length; save(); }
+      if (e && !e.rbytes){ e.rbytes = full.length + t.length; saveQuiet(); } // quiet: not an edit, so it can't win a sync over the other phone's changes
     }
     return (thumbCache[rid] = t);
   })().finally(() => { delete thumbJobs[rid]; }));
@@ -1361,9 +1366,10 @@ const actions = {
     pendingPhoto = {mode:null};
     setTimeout(() => $('#eAmt') && $('#eAmt').focus(), 50);
   },
-  async 'save-exp'(){ const amt = round2(num($('#eAmt').value)); if (amt <= 0) return alert('Enter an amount.');
+  async 'save-exp'(){ if (savingPhoto) return; const amt = round2(num($('#eAmt').value)); if (amt <= 0) return alert('Enter an amount.');
     const e = {id:uid(), amount:amt, cat:$('#eCat').value, note:$('#eNote').value.trim(), date:$('#eDate').value || iso(today())};
-    await applyPendingPhoto(e); state.spending.push(e); save(); closeSheet(); render(); },
+    savingPhoto = true; try { commitPhoto(e, await preparePhoto()); } finally { savingPhoto = false; }
+    state.spending.push(e); save(); closeSheet(); render(); },
   'del-exp'(id){ if (!confirm('Delete this entry?')) return; const e = state.spending.find(x => x.id === id); state.spending = state.spending.filter(x => x.id !== id); if (e) forgetReceipt(e.rid); save(); closeSheet(); render(); },
   'open-exp'(id){
     const e = state.spending.find(x => x.id === id); if (!e) return;
@@ -1379,12 +1385,16 @@ const actions = {
     if (e.rid) loadReceipt(e.rid).then(src => { const b = $('#photoSlot'); if (!b || b.dataset.rid !== e.rid || pendingPhoto.mode) return; drawPhotoSlot(src, !src); });
   },
   async 'update-exp'(id){
-    const e = state.spending.find(x => x.id === id); if (!e) return closeSheet();
+    if (savingPhoto) return;
+    if (!state.spending.some(x => x.id === id)) return closeSheet();
     const amt = round2(num($('#xAmt').value)); if (amt <= 0) return alert('Enter an amount.');
-    const cat = $('#xCat').value, note = $('#xNote').value.trim();
+    const cat = $('#xCat').value, note = $('#xNote').value.trim(), date = $('#xDate').value;
+    let ph; savingPhoto = true; try { ph = await preparePhoto(); } finally { savingPhoto = false; }
+    const e = state.spending.find(x => x.id === id); // looked up again: a sync may have replaced the list while the photo was stored
+    if (!e){ if (ph.p) forgetReceipt(ph.p.rid); return closeSheet(); }
     if (note && cat !== e.cat && (e.rid || state.merchantCats[mkey(note)])) state.merchantCats[mkey(note)] = cat; // learn the correction
-    Object.assign(e, {amount:amt, cat, note, date:$('#xDate').value || e.date});
-    await applyPendingPhoto(e);
+    Object.assign(e, {amount:amt, cat, note, date: date || e.date});
+    commitPhoto(e, ph);
     save(); closeSheet(); render(); toast('Saved');
   },
   'edit-limit'(c){
@@ -1430,9 +1440,11 @@ const actions = {
   'scan-library'(){ $('#libFile').click(); },
   'scan-skip'(){ scanToken++; sheetConfirm(Object.assign({status:'failed', why:'Type the details in below. The photo is still attached.'}, scan.parsed || {})); },
   async 'save-receipt'(){
+    if (savingPhoto) return;
     const amount = round2(num($('#rAmt').value)); if (amount <= 0) return alert('Enter the amount.');
     const store = $('#rStore').value.trim(), cat = $('#rCat').value, date = $('#rDate').value || iso(today());
-    const p = scan.img ? await keepPhoto(scan.img) : {rid: null};
+    let p = {rid: null}; const img = scan.img; scan.img = null;
+    if (img){ savingPhoto = true; try { p = await keepPhoto(img); } finally { savingPhoto = false; } }
     state.spending.push(Object.assign({id:uid(), amount, cat, note:store, date}, p));
     if (store) state.merchantCats[mkey(store)] = cat;
     scan.img = null; scan.parsed = null;
