@@ -75,6 +75,8 @@ h2{font-size:14px;font-weight:700;margin:8px 2px -4px;color:var(--muted);text-tr
 .field{display:flex;flex-direction:column;gap:6px}
 .field span{font-size:13px;color:var(--muted)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.grid3 button{padding:12px 6px;font-size:14px;display:flex;flex-direction:column;align-items:center;gap:4px}
 input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;height:32px}
 .chart{display:flex;align-items:flex-end;gap:8px;height:130px;margin-top:14px}
 .chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end}
@@ -161,6 +163,7 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 /* receipts */
 .rcpt{width:100%;max-height:300px;object-fit:contain;border-radius:14px;background:#000;cursor:zoom-in;display:block}
 .rcpt-box{min-height:60px;display:flex;align-items:center;justify-content:center}
+#photoSlot{flex-shrink:0;display:flex;flex-direction:column}
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:40;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom);animation:fade .2s}
 .zoom img{max-width:100%;max-height:100%;object-fit:contain}
 .zoom.zfull{flex-direction:column;gap:12px;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
@@ -204,6 +207,7 @@ pre.code{font-size:11px;background:var(--card2);border-radius:10px;padding:10px;
 <div id="toast"></div>
 <input type="file" id="importFile" accept="application/json,.json" style="display:none">
 <input type="file" id="camFile" accept="image/*" capture="environment" style="display:none">
+<input type="file" id="photoFile" accept="image/*" style="display:none">
 <input type="file" id="libFile" accept="image/*" style="display:none">
 
 <script src="firebase-config.js"></script>
@@ -723,7 +727,7 @@ function viewSpending(){
   const lastTotal = spentIn(addDays(ws, -7), ws);
   return `
   <div class="card"><div class="label">Spent this week</div><div class="big">${fmt(total)}</div><div class="small muted">Since Friday ${short(ws)} · last week ${fmt0(lastTotal)}</div>
-    <div class="grid2" style="margin-top:14px"><button class="btn-green btn-ico" data-act="scan">${svg('camera')}Scan receipt</button><button class="btn-ico" data-act="add-exp">${svg('plus')}Log spending</button></div></div>
+    <div class="grid3" style="margin-top:14px"><button class="btn-green btn-ico" data-act="scan">${svg('camera')}Scan receipt</button><button class="btn-ico" data-act="photo-only">${svg('image')}Add photo</button><button class="btn-ico" data-act="add-exp">${svg('plus')}Log spending</button></div></div>
   ${ringCard()}
   ${receiptsCard()}
   ${budgetCard()}
@@ -749,7 +753,20 @@ function viewAccounts(){
 
 /* ---------- sheets ---------- */
 function openSheet(html){ $('#sheetBody').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.remove('hidden'); $('#sheetBody').scrollTop = 0; }
-function closeSheet(){ $('#sheet').classList.add('hidden'); scanToken++; }
+function closeSheet(){ $('#sheet').classList.add('hidden'); scanToken++; pendingPhoto = {mode:null}; }
+/* photo on the Log spending / purchase sheets: nothing is stored until Save */
+let pendingPhoto = {mode:null};
+function photoSlotHTML(src, missing){
+  if (src || missing) return `${src ? `<img class="rcpt" src="${src}" alt="Receipt" data-act="zoom">` : `<div class="hint">${MISSING_PHOTO}</div>`}
+    <div class="grid2" style="margin-top:8px"><button class="btn-small btn-ico" data-act="photo-pick">${svg('image')}Replace</button><button class="btn-small" data-act="photo-remove">Remove</button></div>`;
+  return `<button class="btn-block btn-ico" data-act="photo-pick">${svg('image')}Add photo</button>`;
+}
+function drawPhotoSlot(src, missing){ const b = $('#photoSlot'); if (b) b.innerHTML = photoSlotHTML(src, missing); }
+async function applyPendingPhoto(e){ // e: the purchase object being saved
+  if (pendingPhoto.mode === 'new'){ const old = e.rid, p = await keepPhoto(pendingPhoto.full); Object.assign(e, p); if (old) forgetReceipt(old); }
+  else if (pendingPhoto.mode === 'remove' && e.rid){ forgetReceipt(e.rid); delete e.rid; delete e.rbytes; }
+  pendingPhoto = {mode:null};
+}
 const sheetOpen = () => !$('#sheet').classList.contains('hidden');
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2000); }
 
@@ -987,6 +1004,7 @@ function sheetConfirm(p){
   scan.parsed = p; scan.suggested = cat;
   const msg = p.status === 'ok' ? `<div class="note green">Here's what I read. Fix anything that's off, then save.</div>`
     : p.status === 'partial' ? `<div class="note">I couldn't read everything clearly (${esc(p.missing.join(', '))}). I filled in what I could, so please check it.</div>`
+    : p.status === 'photo' ? `<div class="note">${esc(p.why)}</div>`
     : `<div class="note red">${esc(p.why || "I couldn't read this receipt.")}</div>`;
   const why = sug.why === 'learned' ? `Remembered: you put ${esc(store)} in ${esc(cat)} before` : sug.why === 'store' ? `Suggested from the store name` : sug.why === 'items' ? `Suggested from the items on the receipt` : '';
   openSheet(`<div class="mid">Check and save</div>${msg}
@@ -1328,31 +1346,35 @@ const actions = {
       <label class="field"><span>What was it?</span><input id="eNote" placeholder="Optional"></label>
       <div class="suggest" id="eWhy"></div>
       <label class="field"><span>Date</span><input id="eDate" type="date" value="${/^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : iso(today())}"></label>
+      <div id="photoSlot">${photoSlotHTML()}</div>
       <button class="btn-green btn-block" data-act="save-exp">Save</button><button class="btn-block" data-act="close">Cancel</button>`);
+    pendingPhoto = {mode:null};
     setTimeout(() => $('#eAmt') && $('#eAmt').focus(), 50);
   },
-  'save-exp'(){ const amt = round2(num($('#eAmt').value)); if (amt <= 0) return alert('Enter an amount.');
-    state.spending.push({id:uid(), amount:amt, cat:$('#eCat').value, note:$('#eNote').value.trim(), date:$('#eDate').value || iso(today())}); save(); closeSheet(); render(); },
+  async 'save-exp'(){ const amt = round2(num($('#eAmt').value)); if (amt <= 0) return alert('Enter an amount.');
+    const e = {id:uid(), amount:amt, cat:$('#eCat').value, note:$('#eNote').value.trim(), date:$('#eDate').value || iso(today())};
+    await applyPendingPhoto(e); state.spending.push(e); save(); closeSheet(); render(); },
   'del-exp'(id){ if (!confirm('Delete this entry?')) return; const e = state.spending.find(x => x.id === id); state.spending = state.spending.filter(x => x.id !== id); if (e) forgetReceipt(e.rid); save(); closeSheet(); render(); },
   'open-exp'(id){
     const e = state.spending.find(x => x.id === id); if (!e) return;
     openSheet(`<div class="li">${catIco(e.cat,'lg')}<div class="grow"><div class="label">Purchase</div><div class="mid ellip">${esc(e.note || e.cat)}</div></div></div>
-      ${e.rid ? `<div id="rcptBox" class="rcpt-box" data-rid="${e.rid}"><div class="hint">Loading receipt…</div></div>` : ''}
+      <div id="photoSlot" data-rid="${e.rid || ''}">${e.rid ? '<div class="hint">Loading receipt…</div>' : photoSlotHTML()}</div>
       <label class="field"><span>Amount</span><input id="xAmt" class="money-input" inputmode="decimal" value="${e.amount.toFixed(2)}"></label>
       <label class="field"><span>Store / what was it</span><input id="xNote" value="${esc(e.note)}"></label>
       <div class="grid2"><label class="field"><span>Category</span><select id="xCat">${catOptions(e.cat)}</select></label><label class="field"><span>Date</span><input id="xDate" type="date" value="${e.date}"></label></div>
       <button class="btn-green btn-block" data-act="update-exp" data-id="${e.id}">Save changes</button>
       <button class="btn-red btn-block" data-act="del-exp" data-id="${e.id}">Delete</button>
       <button class="btn-block" data-act="close">Close</button>`);
-    if (e.rid) loadReceipt(e.rid).then(src => { const b = $('#rcptBox'); if (!b || b.dataset.rid !== e.rid) return;
-      b.innerHTML = src ? `<img class="rcpt" src="${src}" alt="Receipt" data-act="zoom">` : `<div class="hint">The receipt photo isn't on this phone yet. It shows up once sharing has synced it.</div>`; });
+    pendingPhoto = {mode:null};
+    if (e.rid) loadReceipt(e.rid).then(src => { const b = $('#photoSlot'); if (!b || b.dataset.rid !== e.rid || pendingPhoto.mode) return; drawPhotoSlot(src, !src); });
   },
-  'update-exp'(id){
+  async 'update-exp'(id){
     const e = state.spending.find(x => x.id === id); if (!e) return closeSheet();
     const amt = round2(num($('#xAmt').value)); if (amt <= 0) return alert('Enter an amount.');
     const cat = $('#xCat').value, note = $('#xNote').value.trim();
     if (note && cat !== e.cat && (e.rid || state.merchantCats[mkey(note)])) state.merchantCats[mkey(note)] = cat; // learn the correction
     Object.assign(e, {amount:amt, cat, note, date:$('#xDate').value || e.date});
+    await applyPendingPhoto(e);
     save(); closeSheet(); render(); toast('Saved');
   },
   'edit-limit'(c){
@@ -1413,6 +1435,9 @@ const actions = {
   'rcpt-range'(r){ ui.rcptRange = r === 'month' ? 'month' : 'week'; ui.rcptOffset = 0; refreshCard('rcptCard', receiptsCard); },
   'rcpt-nav'(d){ ui.rcptOffset = Math.min(0, ui.rcptOffset + (+d || 0)); refreshCard('rcptCard', receiptsCard); },
   'rcpt-folder'(cat){ sheetFolder(cat); },
+  'photo-only'(){ $('#photoFile').dataset.for = 'scan'; $('#photoFile').click(); },
+  'photo-pick'(){ $('#photoFile').dataset.for = 'slot'; $('#photoFile').click(); },
+  'photo-remove'(){ pendingPhoto = {mode:'remove'}; drawPhotoSlot(); },
   'rcpt-view'(id, el){ viewReceipt(id, el); },
   'sync-setup'(){ sheetSync(); },
   'sync-signin'(){ authAction(async (email, pass) => {
@@ -1474,6 +1499,12 @@ $('#importFile').addEventListener('change', e => {
   const r = new FileReader();
   r.onload = () => { restoreFrom(String(r.result)); e.target.value = ''; };
   r.readAsText(file);
+});
+$('#photoFile').addEventListener('change', async e => {
+  const f = e.target.files[0], to = e.target.dataset.for; e.target.value = ''; if (!f) return;
+  let full; try { full = storageImage(await loadImage(f)); } catch(err){ return toast("That picture couldn't be opened"); }
+  if (to === 'scan'){ scanToken++; scan.img = full; scan.parsed = null; sheetConfirm({status:'photo', why:'Type the details in below.'}); }
+  else if ($('#photoSlot')){ pendingPhoto = {mode:'new', full}; drawPhotoSlot(full); }
 });
 for (const id of ['camFile','libFile']) $('#' + id).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) handleReceiptFile(f); });
 function restoreFrom(text){
