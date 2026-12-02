@@ -737,6 +737,16 @@ function viewSpending(){
   <div class="card"><div class="label">This week</div><div class="list" style="margin-top:6px">${items.length ? items.map(e => purchaseRow(e)).join('') : '<div class="empty">Nothing logged yet this week.</div>'}</div></div>`;
 }
 
+function receiptStorage(){
+  const withPhoto = state.spending.filter(e => e.rid), known = withPhoto.filter(e => num(e.rbytes) > 0);
+  const avg = known.length ? known.reduce((s, e) => s + num(e.rbytes), 0) / known.length : 300000;
+  const bytes = Math.round(withPhoto.reduce((s, e) => s + (num(e.rbytes) > 0 ? num(e.rbytes) : avg), 0));
+  return {count: withPhoto.length, bytes, pct: bytes / 1073741824};
+}
+function storageLine(){
+  const r = receiptStorage(); if (!r.count) return '';
+  return `<div class="small ${r.pct >= .8 ? 'yellow' : 'muted'}" id="rcptStorage" style="margin:-4px 0 12px">Receipt photos: ${r.count}, about ${Math.round(r.bytes / 1048576)} MB of the free 1 GB${r.pct >= .8 ? '. Storage is getting full. Ask Claude to shrink older photos.' : ''}</div>`;
+}
 function viewAccounts(){
   const total = state.accounts.reduce((s,a) => s + a.balance, 0);
   return `
@@ -745,7 +755,7 @@ function viewAccounts(){
     <div><div style="font-weight:700" class="ellip">${esc(a.name)}</div><div class="small muted ellip">${esc(a.note)}</div></div>
     <input class="acct-input" data-id="${a.id}" inputmode="decimal" value="${a.balance ? a.balance.toFixed(2) : ''}" placeholder="$0" aria-label="${esc(a.name)} balance"></div>`).join('')}</div>
   <div class="card"><div class="row"><div class="li">${ico('cloud','#38bdf8')}<div><div style="font-weight:700">Share with your wife</div><div class="small muted" id="syncLine">${esc(syncLine())}</div></div></div><button class="btn-small" data-act="sync-setup">${sync.cfg ? 'Manage' : 'Sign in'}</button></div></div>
-  <div class="card"><div class="label">Backup</div><div class="hint" style="margin:6px 0 12px">Everything is saved on this phone. Make a backup file now and then, so nothing gets lost. Receipt photos aren't in the backup file.</div>
+  <div class="card"><div class="label">Backup</div><div class="hint" style="margin:6px 0 12px">Everything is saved on this phone. Make a backup file now and then, so nothing gets lost. Receipt photos aren't in the backup file.</div>${storageLine()}
     <div class="grid2"><button data-act="export">Save backup</button><button data-act="import">Restore backup</button></div>
     <button class="btn-block" data-act="paste" style="margin-top:10px">Paste backup text</button>
     <button class="btn-red btn-block" data-act="reset" style="margin-top:10px">Reset to starting data</button></div>`;
@@ -1264,7 +1274,7 @@ function sheetSync(err){
   }
   if (sync.cfg){
     openSheet(`${head('Sharing is on', syncLine())}${errBox}
-      <div class="hint">Spending, receipts, bills, balances and goals sync between your phones. Receipt photos load on the other phone when you open them.</div>
+      <div class="hint">Spending, receipts, bills, balances and goals sync between your phones. Receipt photos and previews sync between your phones.</div>
       <div class="hint">Your wife signs in on her phone with her own email and password: Accounts → Share with your wife.</div>
       <button class="btn-block" data-act="sync-now">Sync now</button>
       <button class="btn-red btn-block" data-act="sync-signout">Sign out on this phone</button>
