@@ -23,6 +23,11 @@ service cloud.firestore {
       match /receipts/{receiptId} {
         allow read, write: if isFamily();
       }
+
+      // Small previews of receipt photos, for the folders
+      match /thumbs/{receiptId} {
+        allow read, write: if isFamily();
+      }
     }
 
     // Everything else is locked.
