@@ -149,8 +149,8 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 .cal .d.future{opacity:.35}
 .cal .blank{background:none}
 .calnav{display:flex;align-items:center;gap:6px}
-.calnav button{padding:6px 8px;background:var(--card2);border-radius:10px;display:grid;place-items:center}
-.calnav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.calnav button,.rnav .calnav-b{padding:6px 8px;background:var(--card2);border-radius:10px;display:grid;place-items:center}
+.calnav svg,.rnav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 
 /* accounts */
 .acct-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -163,6 +163,20 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 .rcpt-box{min-height:60px;display:flex;align-items:center;justify-content:center}
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:40;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom);animation:fade .2s}
 .zoom img{max-width:100%;max-height:100%;object-fit:contain}
+.zoom.zfull{flex-direction:column;gap:12px;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+.zoom.zfull img{max-height:calc(100% - 120px);border-radius:12px}
+.zoom .zinfo{color:var(--text);font-size:14px;text-align:center}
+.zoom .zinfo .muted{margin-top:2px}
+.rnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.rfolders{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.rfolders button{display:flex;align-items:center;gap:8px;background:var(--card2);border-radius:12px;padding:10px;text-align:left;font-size:14px;min-width:0}
+.rfolders button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rthumb{display:flex;flex-direction:column;gap:4px;padding:0;background:none;text-align:left;min-width:0;border-radius:12px}
+.rthumb .ph{aspect-ratio:3/4;border-radius:12px;background:var(--card2);overflow:hidden;display:grid;place-items:center;color:var(--muted);font-size:11px;text-align:center;padding:4px}
+.rthumb .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.rthumb b{font-size:13px}
+.rthumb small{font-size:11px;color:var(--muted);font-weight:500}
 .prog{height:8px;background:var(--card2);border-radius:99px;overflow:hidden}
 .prog i{display:block;height:100%;width:0;background:var(--green);border-radius:99px;transition:width .3s}
 .suggest{font-size:12px;color:var(--green);font-weight:600}
@@ -372,7 +386,7 @@ function mergeStates(a, b){ // a = this phone, b = shared copy (wins exact ties)
   }
   return out;
 }
-const ui = { tab:'home', deposit:'', ringRange:'week', ringSel:null, flowRange:'week', calMonth: iso(today()).slice(0,7) };
+const ui = { tab:'home', deposit:'', ringRange:'week', ringSel:null, flowRange:'week', rcptRange:'week', rcptOffset:0, calMonth: iso(today()).slice(0,7) };
 const acct = id => state.accounts.find(a => a.id === id) || {balance:0};
 const debt = id => state.debts.find(x => x.id === id);
 
@@ -608,6 +622,47 @@ function ringBlock(range, sel, interactive){
 function ringCard(){
   return `<div class="card" id="ringCard"><div class="row"><div class="label">Spending by category</div>${seg('ring-range', ui.ringRange, [['week','Week'],['month','Month']])}</div>${ringBlock(ui.ringRange, ui.ringSel, true)}</div>`;
 }
+/* ----- receipt folders ----- */
+const MISSING_PHOTO = "The receipt photo isn't on this phone yet. It shows up once sharing has synced it.";
+function rcptPeriod(range, offset, now = today()){
+  if (range === 'month'){ const a = new Date(now.getFullYear(), now.getMonth() + offset, 1); return {a, b: nextMonthStart(a), label: MONTHS[a.getMonth()] + ' ' + a.getFullYear()}; }
+  const a = addDays(weekStart(now), 7 * offset), b = addDays(a, 7);
+  return {a, b, label: 'Fri ' + short(a) + ' – Thu ' + short(addDays(b, -1))};
+}
+function receiptFolders(a, b){
+  const pos = new Map(state.spending.map((e, i) => [e, i]));
+  const items = state.spending.filter(e => e.rid && inRange(e.date, a, b)).sort((x, y) => x.date < y.date ? 1 : x.date > y.date ? -1 : pos.get(y) - pos.get(x));
+  const cats = [...new Set(items.map(e => e.cat))];
+  const order = CATS.filter(c => cats.includes(c)).concat(cats.filter(c => !CATS.includes(c)).sort());
+  return order.map(cat => ({cat, items: items.filter(e => e.cat === cat)}));
+}
+function receiptsCard(){
+  const p = rcptPeriod(ui.rcptRange, ui.rcptOffset), folders = receiptFolders(p.a, p.b), cur = ui.rcptOffset === 0;
+  return `<div class="card" id="rcptCard"><div class="row"><div class="label">Receipts</div>${seg('rcpt-range', ui.rcptRange, [['week','Week'],['month','Month']])}</div>
+    <div class="rnav"><button class="calnav-b" data-act="rcpt-nav" data-id="-1" aria-label="Previous ${ui.rcptRange}">${svg('chevL')}</button><div class="small muted">${esc(p.label)}</div><button class="calnav-b" data-act="rcpt-nav" data-id="1" aria-label="Next ${ui.rcptRange}" ${cur ? 'disabled style="opacity:.3"' : ''}>${svg('chevR')}</button></div>
+    ${folders.length ? `<div class="rfolders">${folders.map(f => `<button data-act="rcpt-folder" data-id="${esc(f.cat)}">${catIco(f.cat,'sm')}<span>${esc(f.cat)} · ${f.items.length}</span></button>`).join('')}</div>`
+      : `<div class="empty">No receipt photos this ${ui.rcptRange === 'month' ? 'month' : 'week'}.</div>`}</div>`;
+}
+function sheetFolder(cat){
+  const p = rcptPeriod(ui.rcptRange, ui.rcptOffset), f = receiptFolders(p.a, p.b).find(x => x.cat === cat), items = f ? f.items : [];
+  openSheet(`<div class="row"><div class="li">${catIco(cat,'lg')}<div><div class="mid">${esc(cat)}</div><div class="small muted">${esc(p.label)}</div></div></div><button class="x" data-act="close" aria-label="Close">×</button></div>
+    <div class="rgrid">${items.map(e => `<button class="rthumb" data-act="rcpt-view" data-id="${e.id}" aria-label="Receipt ${fmt(e.amount)}, ${short(parseISO(e.date))}"><div class="ph" data-rid="${esc(e.rid)}">Loading…</div><b>${fmt(e.amount)}</b><small>${short(parseISO(e.date))}</small></button>`).join('')}</div>`);
+  for (const e of items) loadThumb(e.rid).then(t => {
+    const ph = document.querySelector(`#sheetBody .rthumb[data-id="${e.id}"] .ph`); if (!ph) return;
+    if (t) ph.innerHTML = `<img src="${t}" alt="">`; else { ph.textContent = "Not on this phone yet"; ph.parentElement.classList.add('missing'); }
+  });
+}
+let zoomFrom = null;
+function closeZoom(){ const z = document.querySelector('.zoom'); if (!z) return false; z.remove(); if (zoomFrom && document.contains(zoomFrom)) zoomFrom.focus(); zoomFrom = null; return true; }
+async function viewReceipt(id, from){
+  const e = state.spending.find(x => x.id === id); if (!e) return;
+  closeZoom(); zoomFrom = from || null;
+  const z = document.createElement('div'); z.className = 'zoom zfull'; z.dataset.act = 'unzoom'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-label', 'Receipt photo');
+  z.innerHTML = `<div class="hint">Loading receipt…</div><div class="zinfo"><div style="font-weight:700">${esc(e.note || e.cat)} · ${fmt(e.amount)}</div><div class="muted">${short(parseISO(e.date))} · ${esc(e.cat)}</div></div><button data-act="unzoom">Close</button>`;
+  document.body.appendChild(z); z.querySelector('button').focus();
+  const src = await loadReceipt(e.rid); if (!document.contains(z)) return;
+  z.firstElementChild.outerHTML = src ? `<img src="${src}" alt="Receipt">` : `<div class="hint">${MISSING_PHOTO}</div>`;
+}
 function budgetCard(){
   const ws = weekStart(), items = purchasesIn(ws, addDays(ws, 7));
   const extra = [...new Set(items.map(e => e.cat))].filter(c => !CATS.includes(c));
@@ -670,6 +725,7 @@ function viewSpending(){
   <div class="card"><div class="label">Spent this week</div><div class="big">${fmt(total)}</div><div class="small muted">Since Friday ${short(ws)} · last week ${fmt0(lastTotal)}</div>
     <div class="grid2" style="margin-top:14px"><button class="btn-green btn-ico" data-act="scan">${svg('camera')}Scan receipt</button><button class="btn-ico" data-act="add-exp">${svg('plus')}Log spending</button></div></div>
   ${ringCard()}
+  ${receiptsCard()}
   ${budgetCard()}
   ${calCard()}
   ${flowCard()}
@@ -1353,7 +1409,11 @@ const actions = {
     render(true); toast('Saved ' + fmt(amount) + (store ? ' at ' + store : ''));
   },
   zoom(_, el){ const z = document.createElement('div'); z.className = 'zoom'; z.dataset.act = 'unzoom'; z.innerHTML = `<img src="${el.src}" alt="Receipt">`; document.body.appendChild(z); },
-  unzoom(_, el){ el.remove(); },
+  unzoom(){ closeZoom(); },
+  'rcpt-range'(r){ ui.rcptRange = r === 'month' ? 'month' : 'week'; ui.rcptOffset = 0; refreshCard('rcptCard', receiptsCard); },
+  'rcpt-nav'(d){ ui.rcptOffset = Math.min(0, ui.rcptOffset + (+d || 0)); refreshCard('rcptCard', receiptsCard); },
+  'rcpt-folder'(cat){ sheetFolder(cat); },
+  'rcpt-view'(id, el){ viewReceipt(id, el); },
   'sync-setup'(){ sheetSync(); },
   'sync-signin'(){ authAction(async (email, pass) => {
     const {authM, auth} = await fbLoad(); const cred = await authM.signInWithEmailAndPassword(auth, email, pass);
@@ -1392,6 +1452,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = actions[el.dataset.act]; if (fn){ e.preventDefault(); fn(el.dataset.id, el, e); }
 });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && closeZoom()) e.preventDefault(); });
 document.addEventListener('input', e => {
   if (e.target.id === 'deposit'){ ui.deposit = e.target.value; updateSplit(); }
   if (e.target.id === 'proj'){ const x = debt(e.target.dataset.id); $('#projOut').innerHTML = projText(x, +e.target.value); }
