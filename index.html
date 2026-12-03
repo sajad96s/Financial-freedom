@@ -149,6 +149,9 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 .dbars i.today{background:var(--text);opacity:1}
 .dbars i.fut{height:2px;background:none;border-top:2px dashed var(--line);opacity:1;border-radius:0}
 .dlab{position:relative;height:18px;margin-top:6px;font-size:12px;color:var(--muted)}.dlab .tl{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap;color:var(--text)}
+.calpage{flex:0 0 auto;width:38px;height:42px;border-radius:10px;overflow:hidden;background:var(--text);color:var(--bg);display:flex;flex-direction:column;text-align:center}
+.calpage b{background:var(--red);color:#fff;font-size:9.5px;letter-spacing:.06em;padding:2px 0;line-height:1.2}
+.calpage span{flex:1;display:grid;place-items:center;font-weight:800;font-size:17px;line-height:1}
 .iorow{margin-top:12px}.iorow .row{font-size:14px}
 .iobar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:6px}.iobar>i{display:block;height:100%;border-radius:99px;transition:width .9s var(--ease)}
 .sum3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
@@ -160,7 +163,9 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 .cal .wd{font-size:11px;color:var(--muted);text-align:center;padding-bottom:2px}
 .cal .d{aspect-ratio:1/1.12;border-radius:10px;background:var(--card2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;padding:0;font-weight:500;color:var(--text);min-width:0}
 .cal .d small{font-size:9.5px;font-weight:800;white-space:nowrap}
-.cal .d.today{box-shadow:inset 0 0 0 2px var(--green)}
+.cal .d.has{background:color-mix(in srgb,var(--c) calc(var(--a) * 100%),var(--card2));color:var(--bg)}
+.cal .d.has svg{width:52%;height:52%;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.cal .d.today{box-shadow:0 0 0 2px var(--green)}
 .cal .d.future{opacity:.35}
 .cal .blank{background:none}
 .calnav{display:flex;align-items:center;gap:6px}
@@ -314,7 +319,7 @@ const pctChange = (cur, prev) => prev > 0 ? Math.round((cur - prev) / prev * 100
 const pill = (pct, label) => pct === null || pct === undefined ? '' : pct === 0 ? `<span class="pill">Same as ${label}</span>`
   : `<span class="pill ${pct < 0 ? 'green' : 'yellow'}">${Math.abs(pct)}% ${pct < 0 ? 'less' : 'more'} than ${label}</span>`;
 const cardHead = (title, big, pillHtml = '', right = '') => `<div class="row"><div class="label">${title}</div>${right}</div>${big ? `<div class="big">${big}</div>` : ''}${pillHtml ? `<div>${pillHtml}</div>` : ''}`;
-const row = ({icon = '', name, detail = '', amount = '', attrs = '', after = ''}) => `<div class="item row2" ${attrs}>${icon}<div class="grow"><div class="nm ellip">${name}</div>${detail ? `<div class="small muted ellip">${detail}</div>` : ''}</div><b class="amt">${amount}</b>${after}</div>`;
+const row = ({icon = '', name, detail = '', amount = '', attrs = '', after = '', cls = ''}) => `<div class="item row2 ${cls}" ${attrs}>${icon}<div class="grow"><div class="nm ellip">${name}</div>${detail ? `<div class="small muted ellip">${detail}</div>` : ''}</div><b class="amt">${amount}</b>${after}</div>`;
 const insetTotal = (label, amount) => `<div class="inset row"><span class="muted">${label}</span><b class="amt">${amount}</b></div>`;
 const catIco = (c, cls) => ico(CAT_ICON[c] || 'tag', catColor(c), cls);
 const acctIco = (id, cls) => { const [n, c] = ACCT_ICON[id] || ['bank', '#94a3b8']; return ico(n, c, cls); };
@@ -657,8 +662,8 @@ function viewSavings(){
 /* ----- spending screen pieces ----- */
 const clipMark = `<svg class="rmark" viewBox="0 0 24 24" aria-label="Has receipt">${ICONS.paperclip}</svg>`;
 function purchaseRow(e, withDel = true){
-  return `<div class="item row debt" data-act="open-exp" data-id="${e.id}"><div class="li">${catIco(e.cat,'sm')}<div class="grow"><div style="font-weight:600" class="ellip">${esc(e.note || e.cat)}${e.rid ? clipMark : ''}</div><div class="small muted">${esc(e.cat)} · ${short(parseISO(e.date))}</div></div></div>
-    <div class="row" style="gap:2px"><b class="amt">${fmt(e.amount)}</b>${withDel ? `<button class="x" data-act="del-exp" data-id="${e.id}" aria-label="Delete">×</button>` : ''}</div></div>`;
+  return row({icon: catIco(e.cat), name: esc(e.note || e.cat) + (e.rid ? clipMark : ''), detail: esc(e.cat) + ' · ' + short(parseISO(e.date)), amount: fmt(e.amount), cls: 'debt',
+    attrs: `data-act="open-exp" data-id="${e.id}"`, after: withDel ? `<button class="x" data-act="del-exp" data-id="${e.id}" aria-label="Delete">×</button>` : ''});
 }
 function donutSVG(parts, total, sel){
   const R = 52, C = 2 * Math.PI * R; let off = 0;
@@ -773,19 +778,20 @@ function budgetCard(){
 }
 function calCard(){
   const [y, m] = ui.calMonth.split('-').map(Number), mi = m - 1, days = dim(y, mi), first = new Date(y, mi, 1).getDay();
-  const t = today(), per = {};
-  for (const e of state.spending){ const d = parseISO(e.date); if (d.getFullYear() === y && d.getMonth() === mi) per[d.getDate()] = (per[d.getDate()] || 0) + e.amount; }
-  const max = Math.max(0, ...Object.values(per)), total = Object.values(per).reduce((s,v) => s + v, 0);
+  const t = today(), per = {}, byCat = {};
+  for (const e of state.spending){ const d = parseISO(e.date); if (d.getFullYear() === y && d.getMonth() === mi){ const k = d.getDate(); per[k] = (per[k] || 0) + e.amount; (byCat[k] = byCat[k] || {})[e.cat] = (byCat[k][e.cat] || 0) + e.amount; } }
+  const max = Math.max(0, ...Object.values(per)), total = round2(Object.values(per).reduce((s,v) => s + v, 0));
   let cells = ['S','M','T','W','T','F','S'].map(d => `<div class="wd">${d}</div>`).join('') + '<div class="blank"></div>'.repeat(first);
   for (let d = 1; d <= days; d++){
-    const v = per[d] || 0, date = new Date(y, mi, d), isT = +date === +t, fut = date > t;
-    const a = v ? (.16 + .72 * Math.pow(v / max, .7)).toFixed(2) : 0;
-    cells += `<button class="d ${isT ? 'today' : ''} ${fut ? 'future' : ''}" data-act="cal-day" data-id="${iso(date)}" style="${v ? `background:rgba(240,82,82,${a})` : ''}">${d}${v ? `<small>${fmtK(v)}</small>` : ''}</button>`;
+    const v = per[d] || 0, date = new Date(y, mi, d), isT = +date === +t, fut = date > t, lbl = `${MON[mi]} ${d}, ${fmt(v)}`;
+    if (v){ const top = Object.entries(byCat[d]).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0][0], a = (.25 + .6 * Math.pow(v / max, .7)).toFixed(2);
+      cells += `<button class="d has ${isT ? 'today' : ''}" data-act="cal-day" data-id="${iso(date)}" aria-label="${esc(lbl)}" style="--c:${catColor(top)};--a:${a}">${svg(CAT_ICON[top] || 'tag')}</button>`; }
+    else cells += `<button class="d ${isT ? 'today' : ''} ${fut ? 'future' : ''}" data-act="cal-day" data-id="${iso(date)}" aria-label="${esc(lbl)}">${d}</button>`;
   }
-  const isCur = ui.calMonth === iso(t).slice(0,7);
-  return `<div class="card" id="calCard"><div class="row"><div><div class="label">Daily spending</div><div class="small muted" style="margin-top:3px">${MONTHS[mi]} ${y} · ${fmt0(total)}</div></div>
-    <div class="calnav"><button data-act="cal-nav" data-id="-1" aria-label="Previous month">${svg('chevL')}</button><button data-act="cal-nav" data-id="1" aria-label="Next month" ${isCur ? 'disabled style="opacity:.3"' : ''}>${svg('chevR')}</button></div></div>
-    <div class="cal">${cells}</div><div class="hint" style="margin-top:8px">Darker days had more spending. Tap a day to see what was bought.</div></div>`;
+  const isCur = ui.calMonth === iso(t).slice(0,7), c = isCur ? monthCompare(t) : null;
+  const nav = `<div class="calnav"><button data-act="cal-nav" data-id="-1" aria-label="Previous month">${svg('chevL')}</button><button data-act="cal-nav" data-id="1" aria-label="Next month" ${isCur ? 'disabled style="opacity:.3"' : ''}>${svg('chevR')}</button></div>`;
+  return `<div class="card" id="calCard">${cardHead('Daily spending', fmt0(total), c ? pill(pctChange(c.cur, c.prev), c.label) : '', nav)}<div class="small muted" style="margin-top:4px">${MONTHS[mi]} ${y}</div>
+    <div class="cal">${cells}</div><div class="hint" style="margin-top:8px">Each day shows its biggest category. Stronger colour means more spending. Tap a day to see what was bought.</div></div>`;
 }
 function flowData(range){
   const rows = [];
@@ -810,11 +816,13 @@ function flowCard(){
     <div class="vchart">${rows.map((r, i) => `<div class="vcol ${i === rows.length - 1 ? 'cur' : ''}"><div class="vpair"><div class="vb in" style="${anim('height', h(r.inn))}"></div><div class="vb out" style="${anim('height', h(r.spend + r.bills))}"><i style="flex:${r.bills};background:var(--yellow)"></i><i style="flex:${r.spend};background:var(--red)"></i></div></div><small>${r.label}</small></div>`).join('')}</div>
     <div class="small muted" style="margin-top:10px"><span class="dot" style="background:var(--green)"></span>Deposits <span class="dot" style="background:var(--red);margin-left:10px"></span>Spending <span class="dot" style="background:var(--yellow);margin-left:10px"></span>Bills paid</div></div>`;
 }
+const calPage = d => `<span class="calpage" aria-label="Next charge ${short(d)}"><b>${MON[d.getMonth()].toUpperCase()}</b><span>${d.getDate()}</span></span>`;
 function subsCard(){
   const subs = state.subs.slice().sort((a,b) => nextDay(a.day || 1) - nextDay(b.day || 1));
-  return `<div class="card" id="subsCard"><div class="row"><div class="label">Subscriptions</div><div class="small muted">${fmt(subsMonthly())}/month</div></div>
+  return `<div class="card" id="subsCard"><div class="row"><div class="label">Subscriptions</div><div class="small muted">${subs.length} active</div></div>
     <div class="list" style="margin-top:6px">${subs.length ? subs.map(s => { const d = nextDay(s.day || 1), n = daysBetween(today(), d);
-      return `<div class="item row debt" data-act="edit-sub" data-id="${s.id}"><div class="li">${subIco(s)}<div class="grow"><div style="font-weight:600" class="ellip">${esc(s.name)}</div><div class="small ${n <= 2 ? 'yellow' : 'muted'}">Next charge ${short(d)} · ${rel(n)}</div></div></div><b class="amt">${fmt(s.amount)}</b></div>`; }).join('') : '<div class="empty">Add Netflix, phone apps, memberships and other monthly charges.</div>'}</div>
+      return row({icon: calPage(d), name: esc(s.name), detail: `Monthly${n <= 2 ? ` · <span class="yellow">${rel(n)}</span>` : ''}`, amount: fmt(s.amount), cls: 'debt', attrs: `data-act="edit-sub" data-id="${s.id}"`}); }).join('') : '<div class="empty">Add Netflix, phone apps, memberships and other monthly charges.</div>'}</div>
+    ${subs.length ? insetTotal('Monthly total', fmt(subsMonthly())) : ''}
     <button class="btn-block btn-small" data-act="edit-sub" data-id="" style="margin-top:8px;padding:11px">+ Add subscription</button></div>`;
 }
 function viewSpending(){
@@ -826,7 +834,8 @@ function viewSpending(){
   <div class="card">${cardHead('Spent this week', fmt(total), pill(pctChange(total, lastTotal), 'last week'))}<div class="small muted" style="margin-top:6px">Since Friday ${short(ws)} · last week ${fmt0(lastTotal)}</div>
     <div class="grid3" style="margin-top:14px"><button class="btn-green btn-ico" data-act="scan">${svg('camera')}Scan receipt</button><button class="btn-ico" data-act="photo-only">${svg('image')}Add photo</button><button class="btn-ico" data-act="add-exp">${svg('plus')}Log spending</button></div></div>`, 1, 1],
   [ringCard(), 2, 1], [storesCard(), 2, 2], [receiptsCard(), 2, 3], [budgetCard(), 1, 2], [dailyCard(), 3, 2], [calCard(), 3, 3], [flowCard(), 2, 4], [subsCard(), 3, 4],
-  [`<div class="card"><div class="label">This week</div><div class="list" style="margin-top:6px">${items.length ? items.map(e => purchaseRow(e)).join('') : '<div class="empty">Nothing logged yet this week.</div>'}</div></div>`, 3, 1]], 3);
+  [`<div class="card" data-card="week"><div class="row"><div class="label">This week</div><div class="small muted">${fmt(total)}</div></div><div class="list" style="margin-top:6px">${items.length ? items.slice(0, ui.weekAll ? items.length : 5).map(e => purchaseRow(e)).join('') : '<div class="empty">Nothing logged yet this week.</div>'}</div>
+    ${items.length > 5 && !ui.weekAll ? `<button class="more" data-act="week-more">+${items.length - 5} View more</button>` : ''}</div>`, 3, 1]], 3);
 }
 
 function receiptStorage(){
@@ -1400,7 +1409,7 @@ async function copyText(text, done){
 
 /* ---------- actions ---------- */
 const actions = {
-  tab(id){ ui.tab = id; closeSheet(); render(true); window.scrollTo(0,0); },
+  tab(id){ ui.tab = id; ui.weekAll = false; closeSheet(); render(true); window.scrollTo(0,0); },
   close(){ closeSheet(); },
   'open-debt'(id){ sheetDebt(id); },
   'edit-debt'(id){ sheetEdit(id || null); },
@@ -1517,6 +1526,7 @@ const actions = {
   'del-sub'(id){ if (!confirm('Delete this subscription?')) return; state.subs = state.subs.filter(x => x.id !== id); save(); closeSheet(); render(); },
   'ring-range'(r){ ui.ringRange = r; ui.ringSel = null; refreshCard('ringCard', ringCard, true); },
   'stores-more'(){ sheetStores(); },
+  'week-more'(){ ui.weekAll = true; render(); },
   'ring-sel'(k){ ui.ringSel = ui.ringSel === k ? null : k; refreshCard('ringCard', ringCard, false); },
   'flow-range'(r){ ui.flowRange = r; refreshCard('flowCard', flowCard, true); },
   'cal-nav'(dir){ const [y, m] = ui.calMonth.split('-').map(Number), d = new Date(y, m - 1 + Number(dir), 1); if (d > today()) return; ui.calMonth = iso(d).slice(0,7); refreshCard('calCard', calCard, false); },

@@ -130,3 +130,51 @@ test('daily: empty month draws empty bars and no pill', () => withApp({}, async 
   assert.equal(await page.locator('#dailyCard .pill').count(), 0);
   assert.ok(await page.locator('#dailyCard .dbars i').count() >= 28);
 }));
+
+// ---------- Task 4 ----------
+test('calendar: day tile shows the biggest category', () => withApp({}, async (page) => {
+  const r = await page.evaluate(() => {
+    const d = iso(today());
+    state.spending.push({ id: 'g', amount: 30, cat: 'Groceries', note: 'Kroger', date: d }, { id: 'h', amount: 10, cat: 'Gas', note: 'Shell', date: d });
+    saveQuiet(); ui.tab = 'spending'; render();
+    const b = document.querySelector(`#calCard .cal .d.has[data-id="${d}"]`);
+    const ref = document.createElement('div'); ref.innerHTML = svg('cart');
+    return { style: b.getAttribute('style'), svg: b.querySelector('svg').innerHTML, cart: ref.querySelector('svg').innerHTML, color: catColor('Groceries'), label: b.getAttribute('aria-label') };
+  });
+  assert.ok(r.style.includes(r.color), r.style);
+  assert.equal(r.svg, r.cart);
+  assert.match(r.label, /\$40/);
+}));
+
+test('calendar: today outlined and pill only for the current month', () => withApp({}, async (page) => {
+  await page.evaluate(() => { const pm = new Date(today().getFullYear(), today().getMonth() - 1, 1); state.spending.push({ id: 'p', amount: 50, cat: 'Gas', note: 'Shell', date: iso(pm) }, { id: 'q', amount: 20, cat: 'Gas', note: 'Shell', date: iso(today()) }); saveQuiet(); });
+  await go(page, 'spending');
+  assert.equal(await page.locator('#calCard .d.today').count(), 1);
+  assert.equal(await page.locator('#calCard .pill').count(), 1);
+  await page.click('#calCard [data-act="cal-nav"][data-id="-1"]');
+  assert.equal(await page.locator('#calCard .pill').count(), 0);
+}));
+
+test('subs: calendar-page dates and monthly total', () => withApp({}, async (page) => {
+  await page.evaluate(() => { state.subs.push({ id: 's1', name: 'Netflix', amount: 15.49, day: 5 }, { id: 's2', name: 'Spotify', amount: 11.99, day: 12 }); saveQuiet(); });
+  await go(page, 'spending');
+  const pages = await page.locator('#subsCard .calpage').allInnerTexts();
+  assert.equal(pages.length, 2);
+  for (const t of pages) assert.match(t, /^[A-Z]{3}\s*\d{1,2}$/);
+  assert.match(await page.locator('#subsCard .inset').innerText(), /Monthly total\s*\$27\.48/);
+  assert.match(await page.locator('#subsCard').innerText(), /Monthly/);
+}));
+
+test('this week: 5 rows then View more expands with delete kept', () => withApp({}, async (page) => {
+  await seedTypicalWeek(page, { purchases: 9 }); await go(page, 'spending');
+  const card = page.locator('[data-card="week"]');
+  assert.equal(await card.locator('.row2').count(), 5);
+  assert.match(await card.innerText(), /\+4 View more/);
+  await card.locator('[data-act="week-more"]').click();
+  assert.equal(await page.locator('[data-card="week"] .row2').count(), 9);
+  assert.equal(await page.locator('[data-card="week"] .row2 [data-act="del-exp"]').count(), 9);
+  await go(page, 'home'); await go(page, 'spending');
+  assert.equal(await page.locator('[data-card="week"] .row2').count(), 9, 'go() does not reset; tab action does');
+  await page.evaluate(() => actions.tab('home')); await page.evaluate(() => actions.tab('spending'));
+  assert.equal(await page.locator('[data-card="week"] .row2').count(), 5);
+}));
