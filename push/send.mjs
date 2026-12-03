@@ -56,7 +56,9 @@ export function firestoreDb(fs) {
   const main = fs.collection('households').doc('family'), push = main.collection('push'), state = push.doc('_state');
   return {
     async getState() {
-      try { const s = await main.get(); return s.exists ? JSON.parse(s.get('state')) : null; } catch { return null; }
+      const s = await main.get(); // a read failure propagates; only a corrupt state string counts as "nothing due"
+      if (!s.exists) return null;
+      try { return JSON.parse(s.get('state')); } catch { return null; }
     },
     async listSubs() {
       const q = await push.get();

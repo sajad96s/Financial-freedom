@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { run, hideSecrets, describeError } from '../push/send.mjs';
+import { run, firestoreDb, hideSecrets, describeError } from '../push/send.mjs';
 import { buildMessage } from '../push/message.mjs';
 
 const TZ = 'America/Los_Angeles';
@@ -113,4 +113,46 @@ test('hideSecrets/describeError: never print a secret value, a line of one, or a
   assert.ok(!s.includes('x@dummy.iam.gserviceaccount.com'), s);
   assert.ok(s.includes('[hidden]'));
   assert.equal(hideSecrets('abc SECRETVALUE def', ['SECRETVALUE']), 'abc [hidden] def');
+});
+
+test('404 is removed like 410', async () => {
+  const st = fakeDb({ subs: [sub('A'), sub('B')] }), f = fakeSend({ A: 404 });
+  const r = await run({ db: st.db, send: f.send, now: AT9, tz: TZ, force: false });
+  assert.deepEqual([r.sent, r.removed, r.failed], [1, 1, 0]);
+  assert.deepEqual(st.deleted, ['A']);
+});
+
+function fakeFs({ state, getError, pushDocs = [], lastSent } = {}) {
+  const paths = [], deleted = [];
+  const snap = (data) => ({ exists: data !== undefined, get: (k) => (data ? data[k] : undefined) });
+  const mk = (path) => ({
+    collection: (c) => mk(path + '/' + c),
+    doc: (d) => mk(path + '/' + d),
+    get: async () => {
+      paths.push(path);
+      if (path === 'households/family') { if (getError) throw getError; return snap(state === undefined ? undefined : { state }); }
+      if (path === 'households/family/push/_state') return snap(lastSent === undefined ? undefined : { lastSent });
+      return { docs: pushDocs.map((d) => ({ id: d.id, get: (k) => d[k] })) };
+    },
+    set: async () => {},
+    delete: async () => { deleted.push(path); },
+  });
+  return { fs: { collection: (c) => mk(c) }, paths, deleted };
+}
+
+test('firestoreDb: reads households/family, skips _state, parses state', async () => {
+  const f = fakeFs({ state: JSON.stringify(DUE), pushDocs: [{ id: '_state', lastSent: 'x' }, { id: 'h1', endpoint: 'https://p/1', keys: { a: 1 } }, { id: 'bad' }], lastSent: '2026-12-09' });
+  const db = firestoreDb(f.fs);
+  assert.deepEqual(await db.getState(), DUE);
+  assert.deepEqual((await db.listSubs()).map((s) => s.id), ['h1']);
+  assert.equal(await db.getLastSent(), '2026-12-09');
+  await db.deleteSub('h1');
+  assert.deepEqual(f.deleted, ['households/family/push/h1']);
+  assert.ok(f.paths.includes('households/family') && f.paths.includes('households/family/push'));
+});
+
+test('firestoreDb: corrupt or missing state is null, a read failure rejects', async () => {
+  assert.equal(await firestoreDb(fakeFs({ state: '{not json' }).fs).getState(), null);
+  assert.equal(await firestoreDb(fakeFs({}).fs).getState(), null);
+  await assert.rejects(firestoreDb(fakeFs({ getError: new Error('unavailable') }).fs).getState(), /unavailable/);
 });
