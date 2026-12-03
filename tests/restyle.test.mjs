@@ -55,3 +55,36 @@ test('rows: long names truncate at 320px', () => withApp({ width: 320 }, async (
   assert.ok(r.amtR <= r.cardR, r.amtR + ' > ' + r.cardR);
   assert.equal(r.ov, 'ellipsis');
 }));
+
+// ---------- Task 2 ----------
+test('ring: rounded segments and a list legend', () => withApp({}, async (page) => {
+  await seedTypicalWeek(page); await go(page, 'spending');
+  assert.equal(await page.locator('#ringCard circle.ds').first().getAttribute('stroke-linecap'), 'round');
+  const cats = await page.evaluate(() => catTotals(...ringPeriod('week')).length);
+  assert.equal(await page.locator('#ringCard .lrow').count(), cats);
+  const t = await page.locator('#ringCard .lrow').first().innerText();
+  assert.match(t, /\d+%/); assert.match(t, /\$/);
+  const k = await page.locator('#ringCard .lrow').first().getAttribute('data-id');
+  await page.locator('#ringCard .lrow').first().click();
+  assert.equal(await page.evaluate(() => ui.ringSel), k);
+}));
+
+test('limits: amount left on the right', () => withApp({}, async (page) => {
+  await page.evaluate(() => { state.limits.Groceries = 100; saveQuiet(); });
+  await addSpend(page, [[60, 'Groceries', 'Kroger', 0]]); await go(page, 'spending');
+  const st = page.locator('#budgetCard [data-id="Groceries"] .lstat');
+  assert.equal((await st.innerText()).trim(), '$40 left'); assert.match(await st.getAttribute('class'), /green/);
+  await addSpend(page, [[60, 'Groceries', 'Kroger', 0]]); await go(page, 'spending');
+  assert.equal((await st.innerText()).trim(), 'Over by $20'); assert.match(await st.getAttribute('class'), /red/);
+}));
+
+test('in vs out: headline net and two bars', () => withApp({}, async (page) => {
+  await page.evaluate(() => { state.weeks.push({ week: iso(weekStart()), date: iso(weekStart()), deposit: 1000, bills: 0, family: 0, truck: 0, personal: 1000 }); saveQuiet(); });
+  await addSpend(page, [[400, 'Groceries', 'Kroger', 0]]); await go(page, 'spending');
+  const big = page.locator('#flowCard .big');
+  assert.equal((await big.innerText()).trim(), '+$600'); assert.match(await big.getAttribute('class'), /green/);
+  await page.waitForTimeout(1200);
+  const w = await page.locator('#flowCard .iobar > i').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width / e.parentElement.getBoundingClientRect().width * 100));
+  assert.equal(w.length, 2); assert.ok(Math.abs(w[0] - 100) <= 1, w[0]); assert.ok(Math.abs(w[1] - 40) <= 1, w[1]);
+  assert.equal(await page.locator('#flowCard .vchart').count(), 1);
+}));

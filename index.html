@@ -123,13 +123,16 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 /* donut */
 .donut{position:relative;width:180px;height:180px;margin:14px auto 6px}
 .donut svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
-.donut .trk{fill:none;stroke:var(--card2);stroke-width:15}
-.donut .ds{fill:none;stroke-width:15;transition:stroke-dasharray 1s var(--ease),opacity .25s,stroke-width .25s;cursor:pointer}
+.donut .trk{fill:none;stroke:var(--card2);stroke-width:11}
+.donut .ds{fill:none;stroke-width:11;transition:stroke-dasharray 1s var(--ease),opacity .25s,stroke-width .25s;cursor:pointer}
 .donut .ds.dim{opacity:.22}
-.donut .ds.sel{stroke-width:19}
+.donut .ds.sel{stroke-width:14}
 .donut .ctr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;padding:30px}
 .donut .ctr b{font-size:25px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.legend{display:flex;flex-direction:column;margin-top:10px}
+.lrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:10px;background:none;border:0;border-top:1px solid var(--line);padding:11px 2px;text-align:left;font-size:15px;color:var(--text);width:100%}
+.lrow:first-child{border-top:0}.lrow.dim{opacity:.45}.lrow.on .nm{color:var(--c)}
+.lrow .dot{margin:0}.lrow .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lrow .pct{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .legend button{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid transparent;border-radius:12px;padding:8px;text-align:left;font-size:13px;min-width:0}
 .legend button.on{border-color:var(--c,var(--green))}
 .legend button.dim{opacity:.5}
@@ -146,6 +149,8 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 .vb.out i{display:block;min-height:0}
 .vcol small{font-size:10px;color:var(--muted);white-space:nowrap}
 .vcol.cur small{color:var(--text);font-weight:700}
+.iorow{margin-top:12px}.iorow .row{font-size:14px}
+.iobar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:6px}.iobar>i{display:block;height:100%;border-radius:99px;transition:width .9s var(--ease)}
 .sum3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .sum3>div{background:var(--card2);border-radius:12px;padding:8px 10px}
 .sum3 b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
@@ -658,8 +663,8 @@ function purchaseRow(e, withDel = true){
 function donutSVG(parts, total, sel){
   const R = 52, C = 2 * Math.PI * R; let off = 0;
   const segs = parts.map(p => {
-    const len = total ? p.v / total * C : 0, gap = parts.length > 1 ? Math.min(1.6, len * .3) : 0, dash = Math.max(.01, len - gap);
-    const h = `<circle class="ds ${sel ? (sel === p.k ? 'sel' : 'dim') : ''}" cx="60" cy="60" r="${R}" stroke="${p.c}" data-act="ring-sel" data-id="${esc(p.k)}" style="stroke-dashoffset:${(-off).toFixed(2)};${anim('stroke-dasharray', dash.toFixed(2) + ' ' + C.toFixed(2), '0 ' + C.toFixed(2))}"/>`;
+    const len = total ? p.v / total * C : 0, cut = parts.length > 1 ? 14 : 0, dash = Math.max(.01, len - cut); // 11 for the round caps + 3 gap
+    const h = `<circle class="ds ${sel ? (sel === p.k ? 'sel' : 'dim') : ''}" cx="60" cy="60" r="${R}" stroke="${p.c}" stroke-linecap="round" data-act="ring-sel" data-id="${esc(p.k)}" style="stroke-dashoffset:${(-off - cut / 2).toFixed(2)};${anim('stroke-dasharray', dash.toFixed(2) + ' ' + C.toFixed(2), '0 ' + C.toFixed(2))}"/>`;
     off += len; return h;
   });
   return `<svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="${R}"/>${segs.join('')}</svg>`;
@@ -669,7 +674,7 @@ function ringBlock(range, sel, interactive){
   const sp = parts.find(p => p.k === sel);
   const ctr = sp ? `<div class="small" style="color:${sp.c};font-weight:700">${esc(sp.k)}</div><b>${fmt0(sp.v)}</b><div class="small muted">${Math.round(sp.v / total * 100)}% of spending</div>`
     : `<div class="small muted">${range === 'month' ? 'This month' : 'This week'}</div><b>${fmt0(total)}</b><div class="small muted">${esc(label)}</div>`;
-  const legend = parts.length ? `<div class="legend">${parts.map(p => `<button style="--c:${p.c}" class="${sel === p.k ? 'on' : sel ? 'dim' : ''}" ${interactive ? `data-act="ring-sel" data-id="${esc(p.k)}"` : ''}>${catIco(p.k,'sm')}<div class="lt"><div>${esc(p.k)}</div><div class="muted">${fmt0(p.v)} · ${Math.round(p.v / total * 100)}%</div></div></button>`).join('')}</div>` : `<div class="empty">No spending ${range === 'month' ? 'this month' : 'this week'} yet.</div>`;
+  const legend = parts.length ? `<div class="legend">${parts.map(p => `<button style="--c:${p.c}" class="lrow ${sel === p.k ? 'on' : sel ? 'dim' : ''}" ${interactive ? `data-act="ring-sel" data-id="${esc(p.k)}"` : ''}><span class="dot" style="background:${p.c}"></span><span class="nm">${esc(p.k)}</span><span class="pct">${Math.round(p.v / total * 100)}%</span><b class="amt">${fmt(p.v)}</b></button>`).join('')}</div>` : `<div class="empty">No spending ${range === 'month' ? 'this month' : 'this week'} yet.</div>`;
   let detail = '';
   if (sp){ const items = purchasesIn(a, b).filter(e => e.cat === sp.k);
     detail = `<div class="list" style="margin-top:10px">${items.slice(0, 6).map(e => purchaseRow(e, false)).join('')}</div>${items.length > 6 ? `<div class="small muted" style="text-align:center">+ ${items.length - 6} more</div>` : ''}`; }
@@ -725,8 +730,9 @@ function budgetCard(){
   const cat = c => { const spent = round2(items.filter(e => e.cat === c).reduce((s,e) => s + e.amount, 0)), lim = num(state.limits[c]);
     let color = catColor(c), status = lim ? fmt0(Math.max(0, lim - spent)) + ' left' : 'No limit set';
     if (lim){ const p = spent / lim; color = p >= 1 ? 'var(--red)' : p >= .75 ? 'var(--yellow)' : 'var(--green)'; if (p >= 1) status = 'Over by ' + fmt0(spent - lim); }
-    return `<div class="item debt" data-act="edit-limit" data-id="${esc(c)}"><div class="row"><div class="li">${catIco(c,'sm')}<span>${esc(c)}</span></div><div><b>${fmt0(spent)}</b><span class="muted small">${lim ? ' / ' + fmt0(lim) : ''}</span></div></div>
-      ${bar(lim ? spent / lim * 100 : (spent ? 100 : 0), lim ? color : '#33423a')}<div class="row small" style="margin-top:5px"><span class="${lim && spent >= lim ? 'red' : lim && spent / lim >= .75 ? 'yellow' : lim ? 'green' : 'muted'}" style="font-weight:${lim ? 700 : 400}">${status}</span>${lim ? `<span class="muted">${Math.round(spent / lim * 100)}% used</span>` : ''}</div></div>`; };
+    const cls = lim && spent >= lim ? 'red' : lim && spent / lim >= .75 ? 'yellow' : lim ? 'green' : 'muted';
+    return `<div class="item debt" data-act="edit-limit" data-id="${esc(c)}"><div class="row2">${catIco(c)}<div class="grow"><div class="nm ellip">${esc(c)}</div><div class="small muted ellip">${lim ? fmt0(spent) + ' of ' + fmt0(lim) + ' · ' + Math.round(spent / lim * 100) + '% used' : fmt0(spent) + ' spent'}</div></div><b class="lstat ${cls}" style="font-weight:${lim ? 700 : 500};font-size:14px">${status}</b><span></span></div>
+      ${bar(lim ? spent / lim * 100 : (spent ? 100 : 0), lim ? color : '#33423a')}</div>`; };
   return `<div class="card" id="budgetCard"><div class="row"><div class="label">Weekly limits</div><div class="small muted">Tap to set</div></div><div class="list" style="margin-top:6px">${CATS.concat(extra).map(cat).join('')}</div></div>`;
 }
 function calCard(){
@@ -760,8 +766,11 @@ function flowCard(){
   const rows = flowData(ui.flowRange), max = Math.max(1, ...rows.map(r => Math.max(r.inn, r.spend + r.bills))), cur = rows[rows.length - 1];
   const out = round2(cur.spend + cur.bills), net = round2(cur.inn - out);
   const h = v => (v / max * 100).toFixed(1) + '%';
+  const top = Math.max(cur.inn, out) || 1, io = (label, v, c, sign) => `<div class="iorow"><div class="row"><span>${label}</span><b class="amt ${c}">${v ? sign : ''}${fmt0(v)}</b></div><div class="iobar"><i style="background:var(--${c});${anim('width', (v / top * 100).toFixed(1) + '%')}"></i></div></div>`;
   return `<div class="card" id="flowCard"><div class="row"><div class="label">Money in vs out</div>${seg('flow-range', ui.flowRange, [['week','Week'],['month','Month']])}</div>
-    <div class="sum3"><div><span class="small muted">In</span><b class="green">${fmt0(cur.inn)}</b></div><div><span class="small muted">Out</span><b class="red">${fmt0(out)}</b></div><div><span class="small muted">${ui.flowRange === 'month' ? 'This month' : 'This week'}</span><b class="${net < 0 ? 'red' : 'green'}">${net < 0 ? '−' : '+'}${fmt0(Math.abs(net))}</b></div></div>
+    <div class="big ${net < 0 ? 'red' : 'green'}">${net < 0 ? '−' : '+'}${fmt0(Math.abs(net))}</div><div class="small muted">Net ${ui.flowRange === 'month' ? 'this month' : 'this week'}</div>
+    ${io('Money in', cur.inn, 'green', '+')}${io('Money out', out, 'red', '−')}
+    <div class="small muted" style="margin-top:16px">Last ${ui.flowRange === 'month' ? '6 months' : '8 weeks'}</div>
     <div class="vchart">${rows.map((r, i) => `<div class="vcol ${i === rows.length - 1 ? 'cur' : ''}"><div class="vpair"><div class="vb in" style="${anim('height', h(r.inn))}"></div><div class="vb out" style="${anim('height', h(r.spend + r.bills))}"><i style="flex:${r.bills};background:var(--yellow)"></i><i style="flex:${r.spend};background:var(--red)"></i></div></div><small>${r.label}</small></div>`).join('')}</div>
     <div class="small muted" style="margin-top:10px"><span class="dot" style="background:var(--green)"></span>Deposits <span class="dot" style="background:var(--red);margin-left:10px"></span>Spending <span class="dot" style="background:var(--yellow);margin-left:10px"></span>Bills paid</div></div>`;
 }
