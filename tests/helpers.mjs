@@ -8,12 +8,12 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const APP = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html')).href;
 
-export async function openApp({ state = null, signedIn = true, cloud = 'ok', width = 375, height = 812, scale = 1 } = {}) {
+export async function openApp({ state = null, signedIn = true, cloud = 'ok', width = 375, height = 812, scale = 1, push = null } = {}) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const blocked = [];
   await page.route(/gstatic\.com|jsdelivr\.net|unpkg\.com/, (r) => { blocked.push(r.request().url()); r.abort(); });
-  await page.addInitScript(([state, cloud]) => {
+  await page.addInitScript(([state, cloud, push]) => {
     if (state) localStorage.setItem('financial-freedom-v1', JSON.stringify(state));
     const m = new Map();
     window.__FF_TEST__ = {
@@ -27,7 +27,23 @@ export async function openApp({ state = null, signedIn = true, cloud = 'ok', wid
         del(col, rid) { m.delete(col + '/' + rid); return Promise.resolve(); },
       },
     };
-  }, [state, cloud]);
+    if (push) { // fake Web Push: records calls and saved docs
+      const o = { supported: true, permission: 'default', sub: null, failSave: false, failRemove: false, grant: 'granted', ...push };
+      const f = { saved: new Map(), calls: [], removed: [], sub: o.sub, perm: o.permission };
+      const rec = (n) => f.calls.push(n);
+      Object.assign(f, {
+        supported: () => o.supported,
+        permission: () => f.perm,
+        request: () => { rec('request'); f.perm = o.grant; return Promise.resolve(o.grant); },
+        getSub: () => Promise.resolve(f.sub),
+        subscribe: () => { rec('subscribe'); f.sub = { endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } }; return Promise.resolve(f.sub); },
+        unsubscribe: () => { rec('unsubscribe'); f.sub = null; return Promise.resolve(); },
+        save: (id, d) => { rec('save'); if (o.failSave) return Promise.reject(new Error('denied')); f.saved.set(id, { ...d, createdAt: 1 }); return Promise.resolve(); },
+        remove: (id) => { rec('remove'); f.removed.push(id); if (o.failRemove) return Promise.reject(new Error('offline')); f.saved.delete(id); return Promise.resolve(); },
+      });
+      window.__FF_TEST__.push = f;
+    }
+  }, [state, cloud, push]);
   await page.goto(APP);
   await page.evaluate((signedIn) => {
     pushNow = async () => {}; // no real Firestore in tests
