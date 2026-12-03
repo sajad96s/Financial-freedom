@@ -80,12 +80,12 @@ export function cardSig(el) {
   return el.id || (el.querySelector('.label') && el.querySelector('.label').textContent.trim()) || (el.tagName.toLowerCase() + '.' + [...el.classList].join('.') + (el.tagName === 'H2' ? ':' + el.textContent : ''));
 }
 
-// Card signatures in DOM order for a tab, flattening .cols/.col/.dgroup wrappers.
+// Card signatures in DOM order for a tab, flattening .cols/.pcol/.dgroup wrappers.
 export function cardOrder(page, tab) {
   return page.evaluate(([tab, sigSrc]) => {
     const sig = new Function('return ' + sigSrc)();
     ui.tab = tab; render();
-    const out = [], walk = (p) => { for (const el of p.children) { if (el.matches('.cols, .col, .dgroup')) walk(el); else out.push(sig(el)); } };
+    const out = [], walk = (p) => { for (const el of p.children) { if (el.matches('.cols, .pcol, .dgroup')) walk(el); else out.push(sig(el)); } };
     walk(document.querySelector('#view'));
     return out;
   }, [tab, cardSig.toString()]);

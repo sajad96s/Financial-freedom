@@ -56,3 +56,77 @@ test('wide: toast sits near the bottom', () => withApp(WIDE, async (page) => {
   const b = await page.locator('#toast').evaluate((el) => parseFloat(getComputedStyle(el).bottom));
   assert.ok(b <= 32, 'bottom ' + b);
 }));
+
+// ---------- Task 2: columns ----------
+import { cardSig } from './helpers.mjs';
+const colsOf = (page, tab, sel) => page.evaluate(([tab, sel, src]) => {
+  const sig = new Function('return ' + src)(); ui.tab = tab; render();
+  return [...document.querySelectorAll(sel + ' > .pcol')].map((c) => [...c.children].map(sig));
+}, [tab, sel, cardSig.toString()]);
+
+test('wide: spending has 3 columns with the listed cards', () => withApp(WIDE, async (page) => {
+  await seedTypicalWeek(page);
+  assert.deepEqual(await colsOf(page, 'spending', '.cols.n3'), [['Spent this week', 'budgetCard'], ['ringCard', 'rcptCard', 'flowCard'], ['This week', 'calCard', 'subsCard']]);
+}));
+
+test('wide: home, savings, debts and accounts columns', () => withApp(WIDE, async (page) => {
+  await seedTypicalWeek(page);
+  assert.deepEqual(await colsOf(page, 'home', '.cols.n2'), [["This Friday's deposit", 'div.qa', 'div.tiles'], ['Wells Fargo accounts', 'Savings progress', 'Coming up']]);
+  assert.deepEqual(await colsOf(page, 'savings', '.cols.n2'), [['div.card.debt', 'div.card.debt'], ['Saved per week', 'Friday history']]);
+  const d = await colsOf(page, 'debts', '.cols.n2');
+  assert.deepEqual(d[0], ['Total owed', 'div.chips', 'button.btn-block']);
+  assert.deepEqual(d[1], ['h2.:Credit cards', 'div.dgroup', 'h2.:Loans', 'div.dgroup', 'h2.:Monthly bills', 'div.dgroup']);
+  // Ruling: debt cards sit 2 per row only when each gets at least 320px; narrower ones are unreadable.
+  assert.equal(await page.locator('.dgroup').first().evaluate((el) => getComputedStyle(el).display), 'grid');
+  for (const w of await page.locator('.dgroup .card').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))) assert.ok(w >= 320, 'debt card ' + w);
+  const a = await colsOf(page, 'accounts', '.cols.n2');
+  assert.deepEqual(a, [['div.card'], ['Backup']]);
+  const tops = await page.locator('.acct-grid .acard').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  assert.equal(new Set(tops).size, 1);
+  assert.ok(await page.evaluate(() => document.querySelector('.acct-grid').getBoundingClientRect().bottom <= document.querySelector('.cols.n2').getBoundingClientRect().top));
+}));
+
+test('wide: typical week fits', () => withApp(WIDE, async (page) => {
+  await seedTypicalWeek(page);
+  for (const t of ['home', 'debts', 'savings', 'spending', 'accounts']) {
+    const r = await page.evaluate((t) => { ui.tab = t; render(); const se = document.scrollingElement; return { page: se.scrollHeight - innerHeight, cols: [...document.querySelectorAll('.pcol')].map((c) => c.scrollHeight - c.clientHeight) }; }, t);
+    assert.ok(r.page <= 1, t + ' page overflows by ' + r.page);
+    // Ruling: Spending's cards are taller than 900px in every arrangement, so its columns scroll on their own; the page still doesn't.
+    if (t !== 'spending') r.cols.forEach((o, i) => assert.ok(o <= 1, t + ' col' + (i + 1) + ' overflows by ' + o));
+  }
+}));
+
+test('wide: busy week scrolls inside the column', () => withApp(WIDE, async (page) => {
+  await seedTypicalWeek(page, { purchases: 20, debts: 8 });
+  const r = await page.evaluate(() => { ui.tab = 'spending'; render(); const c = document.querySelectorAll('.cols.n3 > .pcol')[2]; return { page: document.scrollingElement.scrollHeight - innerHeight, col: c.scrollHeight - c.clientHeight, ov: getComputedStyle(c).overflowY }; });
+  assert.ok(r.page <= 1, 'page ' + r.page); assert.ok(r.col > 0); assert.equal(r.ov, 'auto');
+}));
+
+for (const width of [1024, 1280]) test(`wide: no horizontal overflow at ${width}`, () => withApp({ width, height: 800 }, async (page) => {
+  await seedTypicalWeek(page);
+  for (const t of ['home', 'debts', 'savings', 'spending', 'accounts']) {
+    const r = await page.evaluate((t) => { ui.tab = t; render();
+      const bad = [...document.querySelectorAll('.pcol > .card, .pcol > div')].filter((el) => { const c = el.parentElement.getBoundingClientRect(), b = el.getBoundingClientRect(); return b.left < c.left - 1 || b.right > c.right + 1; }).length;
+      return { sx: document.scrollingElement.scrollWidth - innerWidth, bad }; }, t);
+    assert.ok(r.sx <= 0, t + ' scrolls sideways by ' + r.sx); assert.equal(r.bad, 0, t + ' has cards wider than their column');
+  }
+}));
+
+test('wide: ring arrows keep the card in its column', () => withApp(WIDE, async (page) => {
+  await seedTypicalWeek(page);
+  await page.evaluate(() => { ui.tab = 'spending'; render(); });
+  await page.click('#ringCard [data-act="ring-range"][data-id="month"]');
+  assert.ok(await page.evaluate(() => document.querySelectorAll('.cols.n3 > .pcol')[1].contains(document.getElementById('ringCard'))));
+}));
+
+test('resize: crossing 1024 with Log spending open keeps the sheet and the typed amount', () => withApp(WIDE, async (page) => {
+  await page.evaluate(() => actions['add-exp']());
+  await page.fill('#eAmt', '15');
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.waitForTimeout(200);
+  assert.ok(await page.evaluate(() => sheetOpen()));
+  assert.equal(await page.inputValue('#eAmt'), '15');
+  await page.evaluate(() => { ui.tab = 'spending'; document.activeElement.blur(); });
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('.cols').count(), 0);
+}));
