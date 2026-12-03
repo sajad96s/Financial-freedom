@@ -1,12 +1,14 @@
 # Financial Freedom: handover
 
-_Last updated: 2026-12-03, by Claude Code (documentation setup session)._
+_Last updated: 2026-12-03, by Claude Code, after the documentation pull request was merged._
 
 ## Current status
 
 - **Stable.** All features listed in `PROJECT_OVERVIEW.md` are merged into `main` (latest merge: PR #5, bill reminders, commit `75fb2e7`).
 - **Tests:** 147 passed, 0 failed on 2026-12-03 (`node --test` per file in `tests/`, after `npm ci` in `push/`).
-- **Open pull requests:** https://github.com/sajad96s/Financial-freedom/pull/6 (this documentation set, waiting for the owner's approval; do not merge without it). Other remote branches (`claude/fervent-heisenberg-oshbu8`, `claude/festive-goodall-is1rrl`, `claude/nice-davinci-ofanny`) are fully merged into `main` and hold no extra work.
+- **Documentation system merged:** https://github.com/sajad96s/Financial-freedom/pull/6 was merged into `main` on 2026-12-03 with the owner's approval (merge commit `496e997`). All 10 documentation files are on `main`.
+- **Tests on the merged `main`:** 147 passed, 0 failed (`node --test tests/*.test.mjs`).
+- **Open pull requests:** only the small follow-up that records this merge in the docs (if it is still open, it just needs the owner's approval). Other remote branches (`claude/fervent-heisenberg-oshbu8`, `claude/festive-goodall-is1rrl`, `claude/nice-davinci-ofanny`) are fully merged into `main` and hold no extra work.
 
 ## What was done in the last session
 
@@ -14,7 +16,7 @@ Only documentation: added the full handover document set and `AGENTS.md` / `CLAU
 
 ## Working branch
 
-`claude/dreamy-ride-9rpsan`, pushed to GitHub. Pull request https://github.com/sajad96s/Financial-freedom/pull/6 targets `main`; not merged — waiting for the owner's approval.
+`claude/dreamy-ride-9rpsan`. Its documentation was merged into `main` through https://github.com/sajad96s/Financial-freedom/pull/6. A new session should start from `main` on a new branch.
 
 ## Unfinished work
 
@@ -23,7 +25,7 @@ Only documentation: added the full handover document set and `AGENTS.md` / `CLAU
 
 ## Exact stopping point
 
-Documentation committed and pushed on `claude/dreamy-ride-9rpsan`, and opened as pull request https://github.com/sajad96s/Financial-freedom/pull/6. Nothing half-done.
+The documentation system is merged into `main` (https://github.com/sajad96s/Financial-freedom/pull/6, merge commit `496e997`) and synchronised with GitHub. No code work is in progress. The repository is ready for any assistant (Claude Code, OpenAI Codex and others) to continue: read `AGENTS.md`, then this file.
 
 ## Next step
 
