@@ -88,3 +88,45 @@ test('in vs out: headline net and two bars', () => withApp({}, async (page) => {
   assert.equal(w.length, 2); assert.ok(Math.abs(w[0] - 100) <= 1, w[0]); assert.ok(Math.abs(w[1] - 40) <= 1, w[1]);
   assert.equal(await page.locator('#flowCard .vchart').count(), 1);
 }));
+
+// ---------- Task 3 ----------
+test('stores: grouped case-insensitively, most recent spelling', () => withApp({}, async (page) => {
+  const r = await page.evaluate(() => {
+    state.spending.push({ id: 'a', amount: 10, cat: 'Groceries', note: 'Kroger', date: iso(monthStart()) }, { id: 'b', amount: 5, cat: 'Household', note: 'kroger ', date: iso(addDays(monthStart(), 1)) }, { id: 'c', amount: 20, cat: 'Groceries', note: 'Aldi', date: iso(monthStart()) });
+    return storesIn(monthStart(), nextMonthStart(monthStart())).map(({ name, count, total, cat }) => ({ name, count, total, cat }));
+  });
+  assert.deepEqual(r, [{ name: 'Aldi', count: 1, total: 20, cat: 'Groceries' }, { name: 'kroger', count: 2, total: 15, cat: 'Household' }]);
+}));
+
+test('stores: top 3 then View more opens a sheet with all', () => withApp({}, async (page) => {
+  await page.evaluate(() => { ['Kroger', 'Shell', 'Aldi', 'Target', 'Costco'].forEach((n, i) => state.spending.push({ id: 's' + i, amount: 10 + i, cat: 'Other', note: n, date: iso(monthStart()) })); saveQuiet(); });
+  await go(page, 'spending');
+  assert.equal(await page.locator('#storesCard .row2').count(), 3);
+  assert.match(await page.locator('#storesCard').innerText(), /\+2 View more/);
+  await page.click('#storesCard [data-act="stores-more"]');
+  assert.equal(await page.locator('#sheetBody .row2').count(), 5);
+}));
+
+test('stores: empty month', () => withApp({}, async (page) => {
+  await go(page, 'spending');
+  assert.match(await page.locator('#storesCard').innerText(), /No purchases this month yet\./);
+}));
+
+test('daily: one bar per day, today highlighted, future dashed', () => withApp({}, async (page) => {
+  await page.evaluate(() => { state.spending.push({ id: 'z', amount: 12, cat: 'Gas', note: 'Shell', date: iso(today()) }); saveQuiet(); });
+  await go(page, 'spending');
+  const r = await page.evaluate(() => { const t = today(), n = dim(t.getFullYear(), t.getMonth()), bars = [...document.querySelectorAll('#dailyCard .dbars i')];
+    return { n, count: bars.length, todays: bars.filter((b) => b.classList.contains('today')).length, idx: bars.findIndex((b) => b.classList.contains('today')), want: t.getDate() - 1, fut: bars.filter((b) => b.classList.contains('fut')).length, left: n - t.getDate() }; });
+  assert.equal(r.count, r.n); assert.equal(r.todays, 1); assert.equal(r.idx, r.want); assert.equal(r.fut, r.left);
+}));
+
+test('daily: comparison clamps to the shorter previous month', () => withApp({}, async (page) => {
+  const r = await page.evaluate(() => [monthCompare(new Date(2027, 2, 31)).label, monthCompare(new Date(2026, 11, 3)).label]);
+  assert.deepEqual(r, ['Feb 1 to 28', 'Nov 1 to 3']);
+}));
+
+test('daily: empty month draws empty bars and no pill', () => withApp({}, async (page) => {
+  await go(page, 'spending');
+  assert.equal(await page.locator('#dailyCard .pill').count(), 0);
+  assert.ok(await page.locator('#dailyCard .dbars i').count() >= 28);
+}));

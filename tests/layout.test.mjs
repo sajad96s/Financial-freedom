@@ -9,7 +9,7 @@ test('phone: card order per tab is unchanged', () => withApp({}, async (page) =>
   await seedTypicalWeek(page);
   assert.deepEqual(await cardOrder(page, 'home'), ["This Friday's deposit", 'div.qa', 'div.tiles', 'Wells Fargo accounts', 'Savings progress', 'Coming up']);
   assert.deepEqual(await cardOrder(page, 'debts'), ['Total owed', 'div.chips', 'h2.:Credit cards', 'div.card.debt', 'h2.:Loans', 'div.card.debt', 'h2.:Monthly bills', 'div.card.debt', 'button.btn-block']);
-  assert.deepEqual(await cardOrder(page, 'spending'), ['Spent this week', 'ringCard', 'rcptCard', 'budgetCard', 'calCard', 'flowCard', 'subsCard', 'This week']);
+  assert.deepEqual(await cardOrder(page, 'spending'), ['Spent this week', 'ringCard', 'storesCard', 'rcptCard', 'budgetCard', 'dailyCard', 'calCard', 'flowCard', 'subsCard', 'This week']);
   assert.deepEqual(await cardOrder(page, 'accounts'), ['Total across Wells Fargo', 'div.acct-grid', 'div.card', 'Backup']);
   assert.deepEqual((await cardOrder(page, 'savings')).slice(0, 3), ['div.card.debt', 'div.card.debt', 'Saved per week']);
 }));
@@ -66,7 +66,7 @@ const colsOf = (page, tab, sel) => page.evaluate(([tab, sel, src]) => {
 
 test('wide: spending has 3 columns with the listed cards', () => withApp(WIDE, async (page) => {
   await seedTypicalWeek(page);
-  assert.deepEqual(await colsOf(page, 'spending', '.cols.n3'), [['Spent this week', 'budgetCard'], ['ringCard', 'rcptCard', 'flowCard'], ['This week', 'calCard', 'subsCard']]);
+  assert.deepEqual(await colsOf(page, 'spending', '.cols.n3'), [['Spent this week', 'budgetCard'], ['ringCard', 'storesCard', 'rcptCard', 'flowCard'], ['This week', 'dailyCard', 'calCard', 'subsCard']]);
 }));
 
 test('wide: home, savings, debts and accounts columns', () => withApp(WIDE, async (page) => {
