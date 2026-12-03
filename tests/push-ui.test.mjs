@@ -24,7 +24,7 @@ async function withAccounts(opts, fn) {
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 }
-const card = (page) => page.evaluate(() => ({ line: document.querySelector('#pushLine').textContent, btn: document.querySelector('#pushBtn').textContent, hidden: document.querySelector('#pushBtn').classList.contains('hidden') }));
+const card = (page) => page.evaluate(() => ({ line: document.querySelector('#pushLine').textContent, btn: document.querySelector('#pushBtn').textContent, hidden: !document.querySelector('#pushBtn').checkVisibility() }));
 const toggle = (page) => page.evaluate(() => pushToggle());
 const calls = (page) => page.evaluate(() => window.__FF_TEST__.push.calls);
 const saved = (page) => page.evaluate(() => [...window.__FF_TEST__.push.saved.entries()]);
@@ -120,6 +120,15 @@ test('sign out unsubscribes even when the delete never settles', T, () => withAc
   assert.equal(await page.evaluate(() => sync.cfg), null);
 }));
 
+test('sign out unsubscribes even when the delete throws synchronously', T, () => withAccounts({ push: { permission: 'granted', sub: SUB } }, async (page) => {
+  await page.evaluate(async () => {
+    window.__FF_TEST__.push.remove = () => { throw new Error('no fs'); };
+    window.confirm = () => true; await actions['sync-signout']();
+  });
+  assert.ok((await calls(page)).includes('unsubscribe'));
+  assert.equal(await page.evaluate(() => sync.cfg), null);
+}));
+
 test('sign out completes on file:// with the real push API', T, async () => {
   const { browser, page } = await openApp();
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
@@ -164,8 +173,13 @@ function loadSw({ clients = [] } = {}) {
 }
 test('sw: push shows the payload', async () => {
   const sw = loadSw();
-  await sw.fire('push', { data: { json: () => ({ title: 'x', body: 'Rent due' }) } });
-  assert.deepEqual(JSON.parse(JSON.stringify(sw.shown)), [['Financial Freedom', { body: 'Rent due', icon: 'icons/icon-192.png', tag: 'bills' }]]);
+  await sw.fire('push', { data: { json: () => ({ title: 'Bills', body: 'Rent due' }) } });
+  assert.deepEqual(JSON.parse(JSON.stringify(sw.shown)), [['Bills', { body: 'Rent due', icon: 'icons/icon-192.png', tag: 'bills' }]]);
+});
+test('sw: no title uses the app name', async () => {
+  const sw = loadSw();
+  await sw.fire('push', { data: { json: () => ({ body: 'Rent due' }) } });
+  assert.equal(sw.shown[0][0], 'Financial Freedom');
 });
 test('sw: bad payload uses fallback body', async () => {
   const sw = loadSw();

@@ -136,6 +136,7 @@ async function main() {
   console.log(hideSecrets(JSON.stringify(result), secrets));
   const hint = sendHint(result.errors || []);
   if (hint) console.log(hint);
+  if (result.failed > 0 && result.sent === 0) process.exitCode = 1; // every send failed: show red in Actions
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

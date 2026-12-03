@@ -863,7 +863,7 @@ function viewAccounts(){
     <div><div style="font-weight:700" class="ellip">${esc(a.name)}</div><div class="small muted ellip">${esc(a.note)}</div></div>
     <input class="acct-input" data-id="${a.id}" inputmode="decimal" value="${a.balance ? a.balance.toFixed(2) : ''}" placeholder="$0" aria-label="${esc(a.name)} balance"></div>`).join('')}</div>`, 0, 1], [`
   <div class="card"><div class="row"><div class="li">${ico('cloud','#38bdf8')}<div><div style="font-weight:700">Share with your wife</div><div class="small muted" id="syncLine">${esc(syncLine())}</div></div></div><button class="btn-small" data-act="sync-setup">${sync.cfg ? 'Manage' : 'Sign in'}</button></div></div>`, 1, 1], [`
-  <div class="card"><div class="row"><div class="li">${ico('clock','#f5b014')}<div><div style="font-weight:700">Bill reminders</div><div class="small muted" id="pushLine">${esc(pushView().line)}</div></div></div><button class="btn-small${pushView().show ? '' : ' hidden'}" id="pushBtn" data-act="push-toggle" style="white-space:nowrap">${pushView().btn}</button></div></div>`, 1, 2], [`
+  <div class="card"><div class="row"><div class="li">${ico('clock','#f5b014')}<div><div style="font-weight:700">Bill reminders</div><div class="small muted" id="pushLine">${esc(pushView().line)}</div></div></div><button class="btn-small" id="pushBtn" data-act="push-toggle" style="white-space:nowrap${pushView().show ? '' : ';display:none'}">${pushView().btn}</button></div></div>`, 1, 2], [`
   <div class="card"><div class="label">Backup</div><div class="hint" style="margin:6px 0 12px">Everything is saved on this phone. Make a backup file now and then, so nothing gets lost. Receipt photos aren't in the backup file.</div>${storageLine()}
     <div class="grid2"><button data-act="export">Save backup</button><button data-act="import">Restore backup</button></div>
     <button class="btn-block" data-act="paste" style="margin-top:10px">Paste backup text</button>
@@ -1431,7 +1431,7 @@ async function renderPush(){
   const st = await pushState(); pushCache = {st};
   const line = $('#pushLine'), btn = $('#pushBtn'); if (!line || !btn) return;
   const v = pushView(st);
-  line.textContent = v.line; btn.classList.toggle('hidden', !v.show); btn.textContent = v.btn;
+  line.textContent = v.line; btn.style.display = v.show ? '' : 'none'; btn.textContent = v.btn;
 }
 async function pushSave(sub){ // one doc per phone, keyed by sha256 of the endpoint
   await pushTimeout(pushApi.save(await subId(sub.endpoint), {endpoint: sub.endpoint, keys: {p256dh: sub.keys.p256dh, auth: sub.keys.auth}, by: sync.cfg.email}));
@@ -1442,7 +1442,7 @@ async function pushForget(){ // delete this phone's doc and unsubscribe; never t
     await pushShort((async () => {
       let id = null; // delete the doc and unsubscribe side by side: a stalled offline delete must not keep the phone subscribed
       try { const sub = await pushApi.getSub(); if (sub) id = await subId(sub.endpoint); } catch(e){}
-      await Promise.allSettled([id ? pushApi.remove(id) : null, pushApi.unsubscribe()]);
+      await Promise.allSettled([id ? Promise.resolve().then(() => pushApi.remove(id)) : null, pushApi.unsubscribe()]);
     })());
   } catch(e){}
 }

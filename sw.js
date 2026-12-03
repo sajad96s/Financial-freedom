@@ -4,7 +4,7 @@
 self.addEventListener('push', function (event) {
   var d = {};
   try { d = event.data ? event.data.json() : {}; } catch (e) { d = {}; }
-  event.waitUntil(self.registration.showNotification('Financial Freedom', {
+  event.waitUntil(self.registration.showNotification(d.title || 'Financial Freedom', {
     body: d.body || 'A bill is due soon.',
     icon: 'icons/icon-192.png',
     tag: 'bills'

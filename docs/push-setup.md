@@ -45,7 +45,7 @@ The public key is meant to be public. It's also in the app's code. Keep the priv
 
 Do this on your phone and on your wife's.
 
-1. **If Financial Freedom is already on your Home Screen, delete it** (press and hold, then **Remove App**, then **Delete from Home Screen**). Your budget is saved online, so nothing is lost. iPhone only offers notifications to a Home Screen app added after this change.
+1. **If Financial Freedom is already on your Home Screen, delete it.** Deleting it also deletes whatever the app has only on that phone, so first open the app, go to **Accounts**, and check the **Share with your wife** card says "On as ... · synced" with a recent time. To be safe, also tap **Save backup** on the Accounts tab. Then press and hold the icon, tap **Remove App**, then **Delete from Home Screen**. iPhone only offers notifications to a Home Screen app added after this change.
 2. In Safari, open sajad96s.github.io/Financial-freedom, tap **Share**, then **Add to Home Screen**.
 3. Open Financial Freedom **from the Home Screen** and sign in.
 4. Go to **Accounts**, find **Bill reminders** under **Share with your wife**, tap **Turn on**, and tap **Allow**.
