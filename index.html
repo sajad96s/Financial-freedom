@@ -25,7 +25,13 @@ header .sub{font-size:12px;color:var(--muted)}
 #syncDot.ok i{background:var(--green)}#syncDot.warn i{background:var(--yellow)}#syncDot.err i{background:var(--red)}
 main{padding:10px 16px 24px;max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .card{background:var(--card);border-radius:20px;padding:16px;border:1px solid var(--line)}
-.label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.label{font-size:15px;color:var(--text);font-weight:600;letter-spacing:0}
+.pill{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--card2)}
+.pill.green{background:color-mix(in srgb,var(--green) 16%,transparent)}.pill.yellow{background:color-mix(in srgb,var(--yellow) 16%,transparent)}
+.row2{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:12px;min-width:0}
+.row2 .grow{min-width:0}.row2 .nm{font-weight:600}
+.inset{background:var(--card2);border-radius:12px;padding:12px 14px;margin-top:10px}
+.more{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:var(--muted);font-weight:600;font-size:14px;padding:12px 0 2px}
 .big{font-size:40px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .mid{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
 .name{font-weight:700;font-size:17px}
@@ -89,8 +95,10 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 .note.red{background:#3d1717;color:#ffb4b4}.note.green{background:#163a24;color:#9ff0bd}
 
 /* icon tiles */
-.ico{--c:var(--green);flex:0 0 auto;width:38px;height:38px;border-radius:12px;display:inline-grid;place-items:center;background:rgba(255,255,255,.07);background:color-mix(in srgb,var(--c) 17%,transparent);color:var(--c)}
-.ico svg{width:56%;height:56%;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.ico{--c:var(--green);flex:0 0 auto;width:38px;height:38px;border-radius:11px;display:inline-grid;place-items:center;background:var(--c);color:var(--bg)}
+.ico.line{background:transparent;color:var(--c);width:30px;height:30px}
+.ico.line svg{width:86%;height:86%;stroke-width:1.8}
+.ico svg{width:56%;height:56%;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
 .ico.sm{width:28px;height:28px;border-radius:9px}
 .ico.lg{width:46px;height:46px;border-radius:15px}
 .li{display:flex;align-items:center;gap:12px;min-width:0}
@@ -297,6 +305,12 @@ const ICONS = {
 const svg = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ICONS.tag}</svg>`;
 const ico = (n, c, cls = '') => `<span class="ico ${cls}" style="--c:${c}">${svg(n)}</span>`;
 const catColor = c => CAT_COLORS[c] || '#94a3b8';
+const pctChange = (cur, prev) => prev > 0 ? Math.round((cur - prev) / prev * 100) : null;
+const pill = (pct, label) => pct === null || pct === undefined ? '' : pct === 0 ? `<span class="pill">Same as ${label}</span>`
+  : `<span class="pill ${pct < 0 ? 'green' : 'yellow'}">${Math.abs(pct)}% ${pct < 0 ? 'less' : 'more'} than ${label}</span>`;
+const cardHead = (title, big, pillHtml = '', right = '') => `<div class="row"><div class="label">${title}</div>${right}</div>${big ? `<div class="big">${big}</div>` : ''}${pillHtml ? `<div>${pillHtml}</div>` : ''}`;
+const row = ({icon = '', name, detail = '', amount = '', attrs = '', after = ''}) => `<div class="item row2" ${attrs}>${icon}<div class="grow"><div class="nm ellip">${name}</div>${detail ? `<div class="small muted ellip">${detail}</div>` : ''}</div><b class="amt">${amount}</b>${after || '<span></span>'}</div>`;
+const insetTotal = (label, amount) => `<div class="inset row"><span class="muted">${label}</span><b class="amt">${amount}</b></div>`;
 const catIco = (c, cls) => ico(CAT_ICON[c] || 'tag', catColor(c), cls);
 const acctIco = (id, cls) => { const [n, c] = ACCT_ICON[id] || ['bank', '#94a3b8']; return ico(n, c, cls); };
 const ICON_RULES = [
@@ -537,7 +551,7 @@ function viewHome(){
   const nx = upcoming(45).filter(u => u.d)[0];
   const monthOut = round2(spentIn(monthStart(), nextMonthStart()) + billsIn(monthStart(), nextMonthStart()));
   const goalT = state.funds.family.target + state.funds.truck.target, goalB = acct(state.funds.family.account).balance + acct(state.funds.truck.account).balance;
-  const tile = (id, icon, color, q, pv, pvClass = '') => `<button class="tile" data-act="q" data-id="${id}">${ico(icon, color)}<div>${q}</div><div class="pv ${pvClass}">${pv}</div></button>`;
+  const tile = (id, icon, color, q, pv, pvClass = '') => `<button class="tile" data-act="q" data-id="${id}">${ico(icon, color, 'line')}<div>${q}</div><div class="pv ${pvClass}">${pv}</div></button>`;
   const total = state.accounts.reduce((s,a) => s + a.balance, 0);
   return cols([[`
   <div class="card">
@@ -764,7 +778,7 @@ function viewSpending(){
   const total = round2(items.reduce((s,e) => s + e.amount, 0));
   const lastTotal = spentIn(addDays(ws, -7), ws);
   return cols([[`
-  <div class="card"><div class="label">Spent this week</div><div class="big">${fmt(total)}</div><div class="small muted">Since Friday ${short(ws)} · last week ${fmt0(lastTotal)}</div>
+  <div class="card">${cardHead('Spent this week', fmt(total), pill(pctChange(total, lastTotal), 'last week'))}<div class="small muted" style="margin-top:6px">Since Friday ${short(ws)} · last week ${fmt0(lastTotal)}</div>
     <div class="grid3" style="margin-top:14px"><button class="btn-green btn-ico" data-act="scan">${svg('camera')}Scan receipt</button><button class="btn-ico" data-act="photo-only">${svg('image')}Add photo</button><button class="btn-ico" data-act="add-exp">${svg('plus')}Log spending</button></div></div>`, 1, 1],
   [ringCard(), 2, 1], [receiptsCard(), 2, 2], [budgetCard(), 1, 2], [calCard(), 3, 2], [flowCard(), 2, 3], [subsCard(), 3, 3],
   [`<div class="card"><div class="label">This week</div><div class="list" style="margin-top:6px">${items.length ? items.map(e => purchaseRow(e)).join('') : '<div class="empty">Nothing logged yet this week.</div>'}</div></div>`, 3, 1]], 3);
