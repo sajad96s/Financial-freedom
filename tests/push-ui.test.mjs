@@ -59,6 +59,7 @@ test('card sits right under the sharing card', T, () => withAccounts({ push: {} 
 test('turn on: saves doc keyed by sha256(endpoint)', T, () => withAccounts({ push: {} }, async (page) => {
   await toggle(page);
   const c = await calls(page); assert.ok(c.includes('request') && c.includes('subscribe'));
+  assert.equal(c[0], 'request'); // asked inside the tap, before anything else
   const docs = await saved(page);
   assert.equal(docs.length, 1);
   assert.match(docs[0][0], /^[0-9a-f]{64}$/);
@@ -100,6 +101,30 @@ test('sign out cleans up even offline', T, () => withAccounts({ push: { failRemo
   await page.evaluate(async () => { window.confirm = () => true; await actions['sync-signout'](); });
   assert.ok((await calls(page)).includes('unsubscribe'));
   assert.equal(await page.evaluate(() => sync.cfg), null);
+}));
+
+test('sign out completes when the push API never settles', T, () => withAccounts({ push: { permission: 'granted', sub: SUB } }, async (page) => {
+  await page.evaluate(async () => {
+    window.__FF_TEST__.push.getSub = () => new Promise(() => {});
+    window.confirm = () => true; await actions['sync-signout']();
+  });
+  assert.equal(await page.evaluate(() => sync.cfg), null);
+}));
+
+test('sign out completes on file:// with the real push API', T, async () => {
+  const { browser, page } = await openApp();
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await page.evaluate(async () => { window.confirm = () => true; await actions['sync-signout'](); });
+    assert.equal(await page.evaluate(() => sync.cfg), null); assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('render() draws the card text synchronously from the cache', T, () => withAccounts({ push: {} }, async (page) => {
+  const r = await page.evaluate(() => { render(); return document.querySelector('#pushLine').textContent; });
+  assert.equal(r, LINES.off);
+  const on = await page.evaluate(async () => { await pushToggle(); render(); return document.querySelector('#pushLine').textContent; });
+  assert.equal(on, LINES.on);
 }));
 
 test('refresh on start re-saves a granted subscription', T, () => withAccounts({ push: { permission: 'granted', sub: SUB } }, async (page) => {
