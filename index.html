@@ -1138,8 +1138,9 @@ function sheetBalances(matches){
 function saveBalances(){
   const pick = new Map();
   for (const r of document.querySelectorAll('#sheetBody .balrow')){
-    const id = r.querySelector('.bal-to').value; if (!r.querySelector('.bal-keep').checked || !id) continue;
-    pick.delete(id); pick.set(id, {v: round2(num(r.querySelector('.bal-val').value)), last4: r.dataset.last4});
+    const id = r.querySelector('.bal-to').value, raw = r.querySelector('.bal-val').value.replace(/[−–—]/g, '-');
+    if (!r.querySelector('.bal-keep').checked || !id || !/\d/.test(raw)) continue; // an emptied box leaves the account as it was
+    pick.delete(id); pick.set(id, {v: round2(num(raw)), last4: r.dataset.last4});
   }
   for (const [id, p] of pick){
     for (const a of state.accounts) if (a.id !== id && a.last4 === p.last4) delete a.last4;
@@ -1286,7 +1287,7 @@ function parseBalances(text){
   for (let i = 0; i < lines.length; i++){
     const m = lines[i].match(BAL_ACCT); if (!m) continue;
     for (let j = i + 1; j <= i + 3 && j < lines.length; j++){
-      if (BAL_ACCT.test(lines[j])) break;
+      if (BAL_ACCT.test(lines[j]) || /\baccounts?\b/i.test(lines[j])) break; // never borrow the next account's or a group's total
       const mm = lines[j].match(BAL_MONEY); if (!mm) continue;
       const last4 = m[2], v = round2(parseFloat(mm[2].replace(/,/g, '')) * (mm[1] ? -1 : 1));
       const prev = i > 0 ? lines[i - 1] : '', name = ((BAL_NAME_PART(prev) && !BAL_ACCT.test(prev) ? prev + ' ' : '') + m[1]).replace(/\s+/g, ' ').trim(); // a long name can wrap onto the line above

@@ -123,3 +123,24 @@ test('flow: nothing found', () => withApp({}, async (page) => {
   await page.waitForFunction(() => /couldn't find any accounts/.test(document.querySelector('#sheetBody').innerText));
   assert.match(await page.locator('#sheetBody').innerText(), /I couldn't find any accounts in these screenshots/);
 }));
+
+// ---------- Final review fixes ----------
+test('parse: a group total below an account with a missing balance is not used', () => withApp({}, async (page) => {
+  const r = await page.evaluate(() => parseBalances('Payments only ...2222\nAvailable balance\nBusiness Accounts -$224.79\nNavigate Business Checking ...1111\n$5.00'));
+  assert.deepEqual(r.map((x) => [x.last4, x.balance]), [['1111', 5]]);
+}));
+
+test('parse: double dash before $ is negative', () => withApp({}, async (page) => {
+  assert.deepEqual(await page.evaluate(() => parseBalances('Payments only ...2222\n-- $304.53').map((x) => x.balance)), [-304.53]);
+}));
+
+test('save: typed unicode minus kept, emptied box leaves the account unchanged', () => withApp({}, async (page) => {
+  await page.evaluate(() => { state.accounts.find((a) => a.id === 'business').balance = 9; saveQuiet(); ui.tab = 'accounts'; render(); window.__FF_TEST__.ocr = async () => 'Navigate Business Checking ...1111\n$10.00\nPayments only ...2222\n$20.00'; });
+  await page.setInputFiles('#balFile', [await makeImageFile(page, 400, 800)]);
+  await page.waitForSelector('.balrow');
+  await page.locator('.balrow[data-last4="1111"] .bal-val').fill('');
+  await page.locator('.balrow[data-last4="2222"] .bal-val').fill('−224.79');
+  await page.click('[data-act="bal-save"]');
+  const r = await page.evaluate(() => [state.accounts.find((a) => a.id === 'business').balance, state.accounts.find((a) => a.id === 'payments').balance, document.querySelector('#toast').textContent]);
+  assert.deepEqual(r, [9, -224.79, 'Updated 1 balance']);
+}));
