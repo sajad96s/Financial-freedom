@@ -130,3 +130,37 @@ test('resize: crossing 1024 with Log spending open keeps the sheet and the typed
   await page.waitForTimeout(200);
   assert.equal(await page.locator('.cols').count(), 0);
 }));
+
+// ---------- Task 3: receipts ----------
+import { makeImageDataUrl } from './helpers.mjs';
+async function sixReceipts(page) {
+  const full = await makeImageDataUrl(page, 600, 1200);
+  await page.evaluate(async (f) => {
+    const ws = weekStart();
+    for (let i = 0; i < 6; i++) { await idb.put('g' + i, f); state.spending.push({ id: 'g' + i, amount: 10 + i, cat: 'Groceries', note: 'Kroger', date: iso(addDays(ws, i % 3)), rid: 'g' + i }); }
+    saveQuiet(); ui.tab = 'spending'; render();
+  }, full);
+  await page.click('#rcptCard [data-act="rcpt-folder"][data-id="Groceries"]');
+  await page.waitForTimeout(300);
+}
+
+test('wide: folder window is 760px and shows ≥ 4 previews per row', () => withApp(WIDE, async (page) => {
+  await sixReceipts(page);
+  const c = await box(page, '.sheet-card');
+  assert.ok(Math.abs(c.w - 760) <= 2, 'width ' + c.w);
+  const tops = await page.locator('#sheetBody .rthumb').evaluateAll((els) => els.slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().top)));
+  assert.equal(new Set(tops).size, 1);
+}));
+
+test('wide: viewer covers the sidebar', () => withApp(WIDE, async (page) => {
+  await sixReceipts(page);
+  await page.click('#sheetBody .rthumb');
+  await page.waitForSelector('.zoom img');
+  assert.ok(await page.evaluate(() => !!document.elementFromPoint(100, 450).closest('.zoom')));
+}));
+
+test('phone: folder sheet unchanged', () => withApp({}, async (page) => {
+  await sixReceipts(page);
+  assert.equal(await page.locator('.sheet-card').evaluate((el) => el.classList.contains('wide')), false);
+  assert.equal(await page.locator('.rgrid').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length), 3);
+}));

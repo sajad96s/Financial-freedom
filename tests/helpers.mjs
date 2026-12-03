@@ -8,9 +8,9 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const APP = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html')).href;
 
-export async function openApp({ state = null, signedIn = true, cloud = 'ok', width = 375, height = 812 } = {}) {
+export async function openApp({ state = null, signedIn = true, cloud = 'ok', width = 375, height = 812, scale = 1 } = {}) {
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width, height } });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const blocked = [];
   await page.route(/gstatic\.com|jsdelivr\.net|unpkg\.com/, (r) => { blocked.push(r.request().url()); r.abort(); });
   await page.addInitScript(([state, cloud]) => {
@@ -71,7 +71,7 @@ export async function seedTypicalWeek(page, { purchases = 10, debts = 3 } = {}) 
     const ws = weekStart(), stores = ['Kroger', 'Shell', 'Chipotle', 'Target', 'Aldi', 'Walgreens', 'Costco'];
     for (let i = 0; i < n; i++) state.spending.push({ id: 'tw' + i, amount: 12 + i * 4.5, cat: CATS[i % CATS.length], note: stores[i % stores.length], date: iso(addDays(ws, i % 6)), ...(i < 3 ? { rid: 'twr' + i, rbytes: 250000 } : {}) });
     state.subs.push({ id: 's1', name: 'Netflix', amount: 15.49, day: 5 }, { id: 's2', name: 'Spotify', amount: 11.99, day: 12 }, { id: 's3', name: 'iCloud', amount: 2.99, day: 20 });
-    for (let i = 1; i <= 4; i++) state.weeks.push({ week: iso(addDays(ws, -7 * i)), deposit: 1800 + i * 50 });
+    for (let i = 1; i <= 4; i++) { const d = 1800 + i * 50; state.weeks.push({ week: iso(addDays(ws, -7 * i)), date: iso(addDays(ws, -7 * i)), deposit: d, bills: 430, family: 150, truck: 100, personal: d - 680 }); }
     saveQuiet();
   }, [purchases, debts]);
 }

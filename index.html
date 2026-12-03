@@ -215,6 +215,8 @@ pre.code{font-size:11px;background:var(--card2);border-radius:10px;padding:10px;
   .dgroup{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
   .acct-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
   .pcol .chips{margin:0;padding:0 0 2px}
+  .sheet-card.wide .rgrid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+  .zoom.zfull img{max-height:calc(100vh - 140px)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -686,7 +688,7 @@ function receiptsCard(){
 function sheetFolder(cat){
   const p = rcptPeriod(ui.rcptRange, ui.rcptOffset), f = receiptFolders(p.a, p.b).find(x => x.cat === cat), items = f ? f.items : [];
   openSheet(`<div class="row"><div class="li">${catIco(cat,'lg')}<div><div class="mid">${esc(cat)}</div><div class="small muted">${esc(p.label)}</div></div></div><button class="x" data-act="close" aria-label="Close">×</button></div>
-    <div class="rgrid">${items.map(e => `<button class="rthumb" data-act="rcpt-view" data-id="${e.id}" aria-label="Receipt ${fmt(e.amount)}, ${short(parseISO(e.date))}"><div class="ph" data-rid="${esc(e.rid)}">Loading…</div><b>${fmt(e.amount)}</b><small>${short(parseISO(e.date))}</small></button>`).join('')}</div>`);
+    <div class="rgrid">${items.map(e => `<button class="rthumb" data-act="rcpt-view" data-id="${e.id}" aria-label="Receipt ${fmt(e.amount)}, ${short(parseISO(e.date))}"><div class="ph" data-rid="${esc(e.rid)}">Loading…</div><b>${fmt(e.amount)}</b><small>${short(parseISO(e.date))}</small></button>`).join('')}</div>`, wide() ? 'wide' : '');
   for (const e of items) loadThumb(e.rid).then(t => {
     const ph = document.querySelector(`#sheetBody .rthumb[data-id="${e.id}"] .ph`); if (!ph) return;
     if (t) ph.innerHTML = `<img src="${t}" alt="">`; else { ph.textContent = "Not on this phone yet"; ph.parentElement.classList.add('missing'); }
