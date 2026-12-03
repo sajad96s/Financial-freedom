@@ -164,3 +164,33 @@ test('phone: folder sheet unchanged', () => withApp({}, async (page) => {
   assert.equal(await page.locator('.sheet-card').evaluate((el) => el.classList.contains('wide')), false);
   assert.equal(await page.locator('.rgrid').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length), 3);
 }));
+
+// ---------- final review ----------
+test('resize while typing: widening with the deposit focused shows columns at once and keeps focus and text', () => withApp({ width: 900, height: 900 }, async (page) => {
+  await page.click('#deposit'); await page.keyboard.type('1850');
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+  assert.equal(await page.locator('.cols').count(), 1);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'deposit');
+  assert.equal(await page.inputValue('#deposit'), '1850');
+}));
+
+test('resize while typing: narrowing with an account balance focused drops the columns at once', () => withApp(WIDE, async (page) => {
+  await page.evaluate(() => { ui.tab = 'accounts'; render(); });
+  await page.click('.acct-input >> nth=1'); await page.keyboard.type('12');
+  await page.setViewportSize({ width: 900, height: 900 }); await page.waitForTimeout(150);
+  assert.equal(await page.locator('.cols').count(), 0);
+  // Re-rendering counts as leaving the field: the balance is saved and shown formatted, as on blur.
+  assert.equal(await page.evaluate(() => state.accounts[1].balance), 12);
+  assert.equal(await page.evaluate(() => document.activeElement.value), '12.00');
+  assert.equal(await page.evaluate(() => document.activeElement.classList.contains('acct-input') && document.activeElement.dataset.id), await page.evaluate(() => state.accounts[1].id));
+}));
+
+test('resize while typing: the first click after widening still logs the week', () => withApp({ width: 900, height: 900 }, async (page) => {
+  const before = await page.evaluate(() => state.weeks.length);
+  await page.click('#deposit'); await page.keyboard.type('1850');
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
+  const b = await page.locator('[data-act="log-week"]').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(120); await page.mouse.up();
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => state.weeks.length), before + 1);
+}));

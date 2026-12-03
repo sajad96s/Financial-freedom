@@ -1574,7 +1574,14 @@ function restoreFrom(text){
   const del = state.deleted;
   state = normalize(s); state.deleted = Object.assign({}, del, state.deleted); save(); closeSheet(); render(); alert('Backup restored.');
 }
-WIDE.addEventListener('change', () => safeRender());
+WIDE.addEventListener('change', () => { // re-lay the page now, even mid-typing, and put the cursor back where it was
+  const a = document.activeElement, inView = a && $('#view').contains(a);
+  const key = inView && (a.id ? '#' + a.id : a.dataset.id && a.className ? '.' + a.className.split(' ')[0] + '[data-id="' + a.dataset.id + '"]' : null);
+  const sel = inView && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  render(); pendingRender = false;
+  const b = key && document.querySelector('#view ' + key);
+  if (b){ if ('value' in a && b.value !== a.value) b.value = a.value; b.focus(); if (sel) try { b.setSelectionRange(sel[0], sel[1]); } catch(e){} }
+});
 window.addEventListener('online', () => { if (sync.cfg){ if (!sync.ref) syncStart(); else pushNow().catch(() => {}); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ if (ui.tab === 'home' || ui.tab === 'spending') safeRender(); if (sync.ref) uploadPending(); } });
 
