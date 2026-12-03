@@ -39,6 +39,11 @@ test('parse: an account line right before the next one takes no balance from it'
   assert.deepEqual(r.map((x) => [x.last4, x.balance]), [['5555', 7]]);
 }));
 
+test('parse: names wrapped onto two lines', () => withApp({}, async (page) => {
+  const r = await page.evaluate(() => parseBalances('EXAMPLE CO LLC -$100.00\nAccounts\nNavigate Business\nChecking ...1111\n-$100.00\nAvailable balance\nPersonnel spending\n...3333\n$0.00\nAvailable balance\nadd money.\n...4444\n$2.00'));
+  assert.deepEqual(r.map((x) => [x.name, x.last4, x.balance]), [['Navigate Business Checking', '1111', -100], ['Personnel spending', '3333', 0], ['', '4444', 2]]);
+}));
+
 test('match: by name first time, then by last4', () => withApp({}, async (page) => {
   const r = await page.evaluate(([a, b]) => {
     const rows = parseBalances(a + '\n' + b), first = matchBalances(rows, state.accounts).map((m) => m.id);
@@ -53,4 +58,68 @@ test('match: by name first time, then by last4', () => withApp({}, async (page) 
 test('match: each account used once', () => withApp({}, async (page) => {
   const r = await page.evaluate(() => matchBalances(parseBalances('Saving only ...4444\n$1.00\nSaving only ...6666\n$2.00'), state.accounts).map((m) => m.id));
   assert.deepEqual(r, ['savings', null]);
+}));
+
+// ---------- Task 2 ----------
+const stubOCR = (page, texts, delay = 0) => page.evaluate(([texts, delay]) => { window.__FF_TEST__.ocr = async () => { if (delay) await new Promise((r) => setTimeout(r, delay)); return texts.shift(); }; }, [texts, delay]);
+const openAccounts = (page) => page.evaluate(() => { ui.tab = 'accounts'; render(); });
+const feed = async (page, n) => { const files = []; for (let i = 0; i < n; i++) files.push(await makeImageFile(page, 400, 800)); await page.setInputFiles('#balFile', files); };
+
+test('flow: button opens the picker', () => withApp({}, async (page) => {
+  await openAccounts(page);
+  const btn = page.getByRole('button', { name: 'Read from screenshots' });
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), btn.click()]);
+  assert.equal(fc.isMultiple(), true);
+}));
+
+test('flow: two screenshots give a confirm sheet with 5 rows', () => withApp({}, async (page) => {
+  await openAccounts(page); await stubOCR(page, [SHOT_A, SHOT_B]); await feed(page, 2);
+  await page.waitForSelector('.balrow');
+  assert.match(await page.locator('#sheetBody').innerText(), /Check balances/);
+  assert.equal(await page.locator('.balrow').count(), 5);
+  assert.equal(await page.locator('.bal-val').first().inputValue(), '-100.00');
+}));
+
+test('flow: save updates only kept rows and remembers digits', () => withApp({}, async (page) => {
+  await page.evaluate(() => { state.accounts.find((a) => a.id === 'truck').balance = 77; saveQuiet(); });
+  await openAccounts(page); await stubOCR(page, [SHOT_A, SHOT_B]); await feed(page, 2);
+  await page.waitForSelector('.balrow');
+  await page.locator('.balrow[data-last4="5555"] .bal-keep').uncheck();
+  await page.click('[data-act="bal-save"]');
+  const r = await page.evaluate(() => ({ b: state.accounts.find((a) => a.id === 'business'), t: state.accounts.find((a) => a.id === 'truck'), toast: document.querySelector('#toast').textContent, total: document.querySelector('#acctTotal').textContent, want: fmt(state.accounts.reduce((s, a) => s + a.balance, 0)) }));
+  assert.equal(r.b.balance, -100); assert.equal(r.b.last4, '1111');
+  assert.equal(r.t.balance, 77); assert.equal(r.t.last4, undefined);
+  assert.equal(r.toast, 'Updated 4 balances');
+  assert.equal(r.total, r.want);
+}));
+
+test('flow: missing account listed as unchanged', () => withApp({}, async (page) => {
+  await openAccounts(page); await stubOCR(page, [SHOT_A]); await feed(page, 1);
+  await page.waitForSelector('.balrow');
+  assert.equal(await page.locator('.balrow').count(), 3);
+  assert.match(await page.locator('#sheetBody').innerText(), /Family savings: Not found, unchanged/);
+}));
+
+test('flow: duplicate target, later row wins', () => withApp({}, async (page) => {
+  await page.evaluate(() => { state.accounts.find((a) => a.id === 'business').balance = 9; saveQuiet(); });
+  await openAccounts(page); await stubOCR(page, ['Navigate Business Checking ...1111\n$10.00\nPayments only ...2222\n$20.00']); await feed(page, 1);
+  await page.waitForSelector('.balrow');
+  await page.locator('.balrow').first().locator('.bal-to').selectOption('payments');
+  await page.click('[data-act="bal-save"]');
+  const r = await page.evaluate(() => [state.accounts.find((a) => a.id === 'payments').balance, state.accounts.find((a) => a.id === 'business').balance]);
+  assert.deepEqual(r, [20, 9]);
+}));
+
+test('flow: cancel while reading shows nothing later', () => withApp({}, async (page) => {
+  await openAccounts(page); await stubOCR(page, [SHOT_A], 1500); await feed(page, 1);
+  await page.click('[data-act="bal-cancel"]');
+  await page.waitForTimeout(2000);
+  assert.equal(await page.locator('.balrow').count(), 0);
+  assert.ok(await page.evaluate(() => document.querySelector('#sheet').classList.contains('hidden')));
+}));
+
+test('flow: nothing found', () => withApp({}, async (page) => {
+  await openAccounts(page); await stubOCR(page, ['hello']); await feed(page, 1);
+  await page.waitForFunction(() => /couldn't find any accounts/.test(document.querySelector('#sheetBody').innerText));
+  assert.match(await page.locator('#sheetBody').innerText(), /I couldn't find any accounts in these screenshots/);
 }));

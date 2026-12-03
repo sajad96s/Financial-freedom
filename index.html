@@ -152,6 +152,8 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 .calpage{flex:0 0 auto;width:38px;height:42px;border-radius:10px;overflow:hidden;background:var(--text);color:var(--bg);display:flex;flex-direction:column;text-align:center}
 .calpage b{background:var(--red);color:#fff;font-size:9.5px;letter-spacing:.06em;padding:2px 0;line-height:1.2}
 .calpage span{flex:1;display:grid;place-items:center;font-weight:800;font-size:17px;line-height:1}
+.balrow{display:flex;flex-direction:column;gap:8px}.balrow .bal-keep{-webkit-appearance:auto;appearance:auto;width:20px;height:20px;padding:0;flex:0 0 auto;accent-color:var(--green)}
+.balgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.balgrid select,.balgrid .bal-val{font-size:16px;padding:10px 12px;font-weight:600}
 .iorow{margin-top:12px}.iorow .row{font-size:14px}
 .iobar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:6px}.iobar>i{display:block;height:100%;border-radius:99px;transition:width .9s var(--ease)}
 .sum3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
@@ -257,6 +259,7 @@ pre.code{font-size:11px;background:var(--card2);border-radius:10px;padding:10px;
 <input type="file" id="camFile" accept="image/*" capture="environment" style="display:none">
 <input type="file" id="photoFile" accept="image/*" style="display:none">
 <input type="file" id="libFile" accept="image/*" style="display:none">
+<input type="file" id="balFile" accept="image/*" multiple style="display:none">
 
 <script src="firebase-config.js"></script>
 <script>
@@ -853,7 +856,8 @@ function storageLine(){
 function viewAccounts(){
   const total = state.accounts.reduce((s,a) => s + a.balance, 0);
   return cols([[`
-  <div class="card"><div class="label">Total across Wells Fargo</div><div class="big" id="acctTotal">${fmt(total)}</div><div class="small muted">Type what's in each account any time. Logging a Friday updates these for you.</div></div>
+  <div class="card"><div class="label">Total across Wells Fargo</div><div class="big" id="acctTotal">${fmt(total)}</div><div class="small muted">Type what's in each account any time, or read them from Wells Fargo screenshots. Logging a Friday updates these for you.</div>
+    <button class="btn-green btn-ico" data-act="bal-scan" style="margin-top:12px">${svg('camera')}Read from screenshots</button></div>
   <div class="acct-grid">${state.accounts.map(a => `<div class="acard"><div class="row">${acctIco(a.id)}<span class="small muted">Wells Fargo</span></div>
     <div><div style="font-weight:700" class="ellip">${esc(a.name)}</div><div class="small muted ellip">${esc(a.note)}</div></div>
     <input class="acct-input" data-id="${a.id}" inputmode="decimal" value="${a.balance ? a.balance.toFixed(2) : ''}" placeholder="$0" aria-label="${esc(a.name)} balance"></div>`).join('')}</div>`, 0, 1], [`
@@ -1084,10 +1088,66 @@ function loadTesseract(){
   }));
 }
 async function runOCR(canvas, psm, onProgress){
+  if (window.__FF_TEST__ && window.__FF_TEST__.ocr) return await window.__FF_TEST__.ocr(canvas);
   const T = await loadTesseract();
   const worker = await T.createWorker('eng', 1, { logger: m => onProgress(m) });
   try { await worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' }); const r = await worker.recognize(canvas); return r.data.text || ''; }
   finally { worker.terminate(); }
+}
+async function handleBalanceFiles(files){
+  const token = ++scanToken, n = files.length, texts = [];
+  openSheet(`<div class="mid">Reading your screenshots…</div><div class="prog"><i id="scanBar"></i></div><div class="hint" id="scanText">Reading screenshot 1 of ${n}…</div><button class="btn-block" data-act="bal-cancel">Cancel</button>`);
+  scanToken = token;
+  for (let i = 0; i < n; i++){
+    setScanProgress(i / n * 100, `Reading screenshot ${i + 1} of ${n}…`);
+    let text = '';
+    try {
+      const img = await loadImage(files[i]); if (token !== scanToken) return;
+      text = await Promise.race([
+        runOCR(ocrCanvas(img), '4', m => { if (token === scanToken && m.status === 'recognizing text') setScanProgress((i + m.progress) / n * 100); }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 90000))
+      ]);
+    } catch(e){
+      if (token !== scanToken) return;
+      if (e && e.message === 'offline') return sheetBalError("The text reader couldn't load (no internet?). Try again when you're online.");
+    }
+    if (token !== scanToken) return;
+    texts.push(text || '');
+  }
+  const rows = [], seen = new Set();
+  for (const t of texts) for (const r of parseBalances(t)) if (!seen.has(r.last4)){ seen.add(r.last4); rows.push(r); }
+  if (!rows.length) return sheetBalError("I couldn't find any accounts in these screenshots. Use screenshots of the Wells Fargo account list, where each account shows its name, last 4 digits and balance.");
+  sheetBalances(matchBalances(rows, state.accounts));
+}
+function sheetBalError(msg){
+  openSheet(`<div class="mid">Check balances</div><div class="note red">${esc(msg)}</div><div class="grid2"><button data-act="bal-scan">Try again</button><button data-act="close">Close</button></div>`);
+}
+function sheetBalances(matches){
+  const pos = id => id ? state.accounts.findIndex(a => a.id === id) : 99;
+  const list = matches.slice().sort((a, b) => pos(a.id) - pos(b.id)), got = new Set(list.map(m => m.id));
+  const opts = sel => state.accounts.map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('') + `<option value="" ${sel ? '' : 'selected'}>Skip</option>`;
+  const rowsHtml = list.map(m => { const a = m.id && acct(m.id), f = m.found;
+    return `<div class="balrow item" data-last4="${esc(f.last4)}"><label class="row" style="justify-content:flex-start;gap:10px"><input type="checkbox" class="bal-keep" checked><span class="grow ellip" style="font-weight:600">${esc(f.name)} …${esc(f.last4)}</span></label>
+      <div class="balgrid"><label class="field"><span>Matched to</span><select class="bal-to">${opts(m.id)}</select></label>
+      <label class="field"><span>${a ? 'Was ' + esc(fmt(a.balance)) + ', now' : 'Balance'}</span><input class="bal-val money-input" inputmode="decimal" value="${f.balance.toFixed(2)}"></label></div></div>`; }).join('');
+  const missing = state.accounts.filter(a => !got.has(a.id)).map(a => `<div class="small muted">${esc(a.name)}: Not found, unchanged</div>`).join('');
+  openSheet(`<div class="mid">Check balances</div><div class="note green">Here's what I read. Fix anything that's off, untick what you don't want to change, then save.</div>
+    <div class="list">${rowsHtml}</div>${missing ? `<div style="display:flex;flex-direction:column;gap:4px">${missing}</div>` : ''}
+    <div class="grid2"><button data-act="bal-cancel">Cancel</button><button class="btn-green" data-act="bal-save">Save</button></div>`);
+}
+function saveBalances(){
+  const pick = new Map();
+  for (const r of document.querySelectorAll('#sheetBody .balrow')){
+    const id = r.querySelector('.bal-to').value; if (!r.querySelector('.bal-keep').checked || !id) continue;
+    pick.delete(id); pick.set(id, {v: round2(num(r.querySelector('.bal-val').value)), last4: r.dataset.last4});
+  }
+  for (const [id, p] of pick){
+    for (const a of state.accounts) if (a.id !== id && a.last4 === p.last4) delete a.last4;
+    const a = acct(id); a.balance = p.v; a.last4 = p.last4;
+  }
+  if (pick.size) save();
+  closeSheet(); render();
+  toast(pick.size ? `Updated ${pick.size} ${pick.size === 1 ? 'balance' : 'balances'}` : 'Nothing changed');
 }
 function setScanProgress(pct, text){ const b = $('#scanBar'), t = $('#scanText'); if (b) b.style.width = Math.round(pct) + '%'; if (t && text) t.textContent = text; }
 async function handleReceiptFile(file){
@@ -1218,7 +1278,8 @@ function parseStore(lines){
   return {store:'', sure:false};
 }
 /* ---------- account balances from bank screenshots ---------- */
-const BAL_ACCT = /^(.*?[A-Za-z].*?)\s*(?:\.{2,}|…|(?:[.·]\s*){2,})\s*(\d{4})\b/;
+const BAL_ACCT = /^(.*?)\s*(?:\.{2,}|…|(?:[.·]\s*){2,})\s*(\d{4})\b/;
+const BAL_NAME_PART = l => /[A-Za-z]/.test(l) && !/[$\d]/.test(l) && !/available balance|accounts?$|add(ing)? money/i.test(l) && !/\.$/.test(l) && l.split(/\s+/).length <= 5;
 const BAL_MONEY = /([\-−–—~]\s*)?\$\s?([\d,]+\.\d{2})/;
 function parseBalances(text){
   const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean), out = [], seen = new Set();
@@ -1228,7 +1289,8 @@ function parseBalances(text){
       if (BAL_ACCT.test(lines[j])) break;
       const mm = lines[j].match(BAL_MONEY); if (!mm) continue;
       const last4 = m[2], v = round2(parseFloat(mm[2].replace(/,/g, '')) * (mm[1] ? -1 : 1));
-      if (!seen.has(last4)){ seen.add(last4); out.push({name: m[1].replace(/\s+/g, ' ').trim(), last4, balance: v || 0}); }
+      const prev = i > 0 ? lines[i - 1] : '', name = ((BAL_NAME_PART(prev) && !BAL_ACCT.test(prev) ? prev + ' ' : '') + m[1]).replace(/\s+/g, ' ').trim(); // a long name can wrap onto the line above
+      if (!seen.has(last4)){ seen.add(last4); out.push({name, last4, balance: v || 0}); }
       break;
     }
   }
@@ -1568,6 +1630,9 @@ const actions = {
   },
   q(id){ sheetQuestion(id); },
   scan(){ sheetScanStart(); },
+  'bal-scan'(){ $('#balFile').click(); },
+  'bal-cancel'(){ closeSheet(); },
+  'bal-save'(){ saveBalances(); },
   'scan-camera'(){ $('#camFile').click(); },
   'scan-library'(){ $('#libFile').click(); },
   'scan-skip'(){ scanToken++; sheetConfirm(Object.assign({status:'failed', why:'Type the details in below. The photo is still attached.'}, scan.parsed || {})); },
@@ -1660,6 +1725,7 @@ $('#photoFile').addEventListener('change', async e => {
   if (to === 'scan'){ scanToken++; scan.img = full; scan.parsed = null; sheetConfirm({status:'photo', why:'Type the details in below.'}); }
   else if ($('#photoSlot')){ pendingPhoto = {mode:'new', full}; drawPhotoSlot(full); }
 });
+$('#balFile').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) handleBalanceFiles(fs); });
 for (const id of ['camFile','libFile']) $('#' + id).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) handleReceiptFile(f); });
 function restoreFrom(text){
   let s;
