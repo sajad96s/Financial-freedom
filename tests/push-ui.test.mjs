@@ -177,3 +177,22 @@ test('sw: click with no window opens ./', async () => {
   await sw.fire('notificationclick', { notification: { close: () => { closed++; } } });
   assert.deepEqual(sw.opened, ['./']); assert.equal(closed, 1);
 });
+
+test('rules allow push in the app\'s shape', () => {
+  const r = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  for (const s of ['match /push/{pid}', "pid.matches('^[0-9a-f]{64}$')", "hasOnly(['endpoint', 'keys', 'by', 'createdAt'])", 'request.resource.data.by == request.auth.token.email'])
+    assert.ok(r.includes(s), s);
+  assert.ok(/match \/households\/family \{\s*allow read, write: if isFamily\(\);/.test(r));
+  const block = r.slice(r.indexOf('match /push/{pid}'));
+  assert.ok(block.slice(0, block.indexOf('match /receipts') > 0 ? block.indexOf('match /receipts') : 600).includes('isFamily()'));
+});
+
+test('setup doc has the public key', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const pub = html.match(/const VAPID_PUBLIC = '([^']+)'/)[1];
+  const doc = readFileSync(new URL('../docs/push-setup.md', import.meta.url), 'utf8');
+  assert.ok(doc.includes(pub));
+  assert.ok(!doc.includes('PRIVATE KEY'));
+  const tokens = (doc.match(/[A-Za-z0-9_-]{43}/g) || []).filter((t) => !pub.includes(t));
+  assert.deepEqual(tokens, []);
+});
