@@ -1440,8 +1440,9 @@ async function pushForget(){ // delete this phone's doc and unsubscribe; never t
   try {
     if (!pushApi.supported() || pushApi.permission() !== 'granted') return;
     await pushShort((async () => {
-      try { const sub = await pushApi.getSub(); if (sub) await pushApi.remove(await subId(sub.endpoint)); } catch(e){}
-      try { await pushApi.unsubscribe(); } catch(e){}
+      let id = null; // delete the doc and unsubscribe side by side: a stalled offline delete must not keep the phone subscribed
+      try { const sub = await pushApi.getSub(); if (sub) id = await subId(sub.endpoint); } catch(e){}
+      await Promise.allSettled([id ? pushApi.remove(id) : null, pushApi.unsubscribe()]);
     })());
   } catch(e){}
 }

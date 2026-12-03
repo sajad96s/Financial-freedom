@@ -111,6 +111,15 @@ test('sign out completes when the push API never settles', T, () => withAccounts
   assert.equal(await page.evaluate(() => sync.cfg), null);
 }));
 
+test('sign out unsubscribes even when the delete never settles', T, () => withAccounts({ push: { permission: 'granted', sub: SUB } }, async (page) => {
+  await page.evaluate(async () => {
+    window.__FF_TEST__.push.remove = () => new Promise(() => {});
+    window.confirm = () => true; await actions['sync-signout']();
+  });
+  assert.ok((await calls(page)).includes('unsubscribe'));
+  assert.equal(await page.evaluate(() => sync.cfg), null);
+}));
+
 test('sign out completes on file:// with the real push API', T, async () => {
   const { browser, page } = await openApp();
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
