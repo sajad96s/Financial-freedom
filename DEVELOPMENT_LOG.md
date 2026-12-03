@@ -2,6 +2,12 @@
 
 Newest first. Each entry lists what changed, the files involved and how it was verified. History before 2026-12-03 is reconstructed from `git log` and the specs in `docs/superpowers/`.
 
+## 2026-12-03 — Documentation pull request merged
+
+- https://github.com/sajad96s/Financial-freedom/pull/6 merged into `main` by Claude Code with the owner's written approval (merge commit `496e997`), after re-checking: GitHub merge state clean, no conflicts, 10 new Markdown files only, no app/design/database/deployment files changed, no sensitive data found.
+- **Verified after merge:** all 10 documentation files on `main`; 147 passed, 0 failed (`node --test tests/*.test.mjs`).
+- **Modified (follow-up docs commit):** `HANDOVER.md`, `TASKS.md`, `DEVELOPMENT_LOG.md`.
+
 ## 2026-12-03 — Documentation and handover system added
 
 - **Why:** the owner wants to switch between Claude Code, OpenAI Codex and other assistants without losing context.
