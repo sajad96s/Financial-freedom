@@ -1217,6 +1217,33 @@ function parseStore(lines){
   }
   return {store:'', sure:false};
 }
+/* ---------- account balances from bank screenshots ---------- */
+const BAL_ACCT = /^(.*?[A-Za-z].*?)\s*(?:\.{2,}|…|(?:[.·]\s*){2,})\s*(\d{4})\b/;
+const BAL_MONEY = /([\-−–—~]\s*)?\$\s?([\d,]+\.\d{2})/;
+function parseBalances(text){
+  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean), out = [], seen = new Set();
+  for (let i = 0; i < lines.length; i++){
+    const m = lines[i].match(BAL_ACCT); if (!m) continue;
+    for (let j = i + 1; j <= i + 3 && j < lines.length; j++){
+      if (BAL_ACCT.test(lines[j])) break;
+      const mm = lines[j].match(BAL_MONEY); if (!mm) continue;
+      const last4 = m[2], v = round2(parseFloat(mm[2].replace(/,/g, '')) * (mm[1] ? -1 : 1));
+      if (!seen.has(last4)){ seen.add(last4); out.push({name: m[1].replace(/\s+/g, ' ').trim(), last4, balance: v || 0}); }
+      break;
+    }
+  }
+  return out;
+}
+const BAL_KEYS = [[/truck/, 'truck'], [/business/, 'business'], [/payment/, 'payments'], [/personnel|personal|spending/, 'personal'], [/saving/, 'savings']];
+function matchBalances(found, accounts){
+  const used = new Set(), ids = new Set(accounts.map(a => a.id));
+  return found.map(f => {
+    let id = (accounts.find(a => a.last4 && a.last4 === f.last4 && !used.has(a.id)) || {}).id || null;
+    if (!id){ const n = f.name.toLowerCase(), k = BAL_KEYS.find(([re, kid]) => re.test(n) && ids.has(kid) && !used.has(kid) && !accounts.find(a => a.id === kid).last4); id = k ? k[1] : null; }
+    if (id) used.add(id);
+    return {found: f, id};
+  });
+}
 function parseReceipt(text){
   const lines = String(text).split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 1);
   const s = parseStore(lines), d = parseDate(text), t = parseTotal(lines), missing = [];
