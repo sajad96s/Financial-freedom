@@ -189,6 +189,35 @@ details ol{padding-left:20px;margin-top:8px;display:flex;flex-direction:column;g
 pre.code{font-size:11px;background:var(--card2);border-radius:10px;padding:10px;overflow-x:auto;white-space:pre;color:#b8c9bf}
 #toast{position:fixed;left:50%;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#e9f7ee;color:#04210f;font-weight:700;font-size:14px;padding:10px 16px;border-radius:99px;opacity:0;pointer-events:none;transition:all .25s var(--ease);z-index:50}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+/* wide screens (MacBook) */
+@keyframes pop{from{opacity:0;transform:scale(.97)}}
+@media (min-width:1024px){
+  :root{--side:max(0px,calc(50vw - 640px))}
+  body{padding-bottom:0}
+  header{position:fixed;top:0;left:var(--side);width:220px;max-width:none;margin:0;padding:20px 16px 12px;z-index:11}
+  header h1{font-size:16px;white-space:nowrap}
+  #syncDot{position:fixed;left:calc(var(--side) + 16px);bottom:20px;margin:0}
+  .tabs{top:0;bottom:0;left:var(--side);right:auto;width:220px;flex-direction:column;justify-content:flex-start;gap:4px;padding:96px 12px 64px;border-top:0;border-right:1px solid var(--line)}
+  .tabs button{flex:0 0 auto;max-width:none;width:100%;flex-direction:row;justify-content:flex-start;gap:10px;padding:6px 8px;font-size:15px}
+  .tabs button .tico{width:40px;height:32px}
+  main{margin:0 0 0 calc(var(--side) + 220px);max-width:1060px;padding:24px}
+  #toast{bottom:24px}
+  .sheet{align-items:center;padding:24px}
+  .sheet-card{border-radius:24px;max-height:85vh;border:1px solid var(--line);padding-bottom:24px;animation:pop .2s var(--ease)}
+  .sheet-card.wide{max-width:760px}
+  .sheet-card .grab{display:none}
+  main{height:100vh;overflow:hidden}
+  .cols{display:grid;gap:14px;flex:1;min-height:0}
+  .cols.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cols.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pcol{display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:0;padding-bottom:2px}
+  .pcol > *{flex-shrink:0}
+  .dgroup{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+  .acct-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .pcol .chips{margin:0;padding:0 0 2px}
+  .sheet-card.wide .rgrid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+  .zoom.zfull img{max-height:calc(100vh - 140px)}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -462,6 +491,16 @@ function render(animate){
   if (animate) runAnim(view);
   pendingRender = false;
 }
+/* MacBook-wide windows: cards go in columns; phones get exactly the old order */
+const WIDE = matchMedia('(min-width:1024px)');
+const wide = () => WIDE.matches;
+function cols(items, n){ // items: [html, col (0 = full width), rank] in phone order
+  if (!wide()) return items.map(i => i[0]).join('');
+  const pick = c => items.filter(i => i[1] === c).sort((a, b) => a[2] - b[2]).map(i => i[0]).join('');
+  let h = pick(0) + `<div class="cols n${n}">`;
+  for (let c = 1; c <= n; c++) h += `<div class="pcol">${pick(c)}</div>`;
+  return h + '</div>';
+}
 function refreshCard(id, fn, animate){
   const el = document.getElementById(id); if (!el) return render();
   el.outerHTML = build(fn, animate);
@@ -500,28 +539,27 @@ function viewHome(){
   const goalT = state.funds.family.target + state.funds.truck.target, goalB = acct(state.funds.family.account).balance + acct(state.funds.truck.account).balance;
   const tile = (id, icon, color, q, pv, pvClass = '') => `<button class="tile" data-act="q" data-id="${id}">${ico(icon, color)}<div>${q}</div><div class="pv ${pvClass}">${pv}</div></button>`;
   const total = state.accounts.reduce((s,a) => s + a.balance, 0);
-  return `
+  return cols([[`
   <div class="card">
     <div class="label">This Friday's deposit</div>
     <input id="deposit" class="money-input" inputmode="decimal" placeholder="$0" value="${esc(ui.deposit || (logged ? logged.deposit : ''))}" style="margin-top:8px">
     <div id="split" class="list" style="margin-top:12px"></div>
     <button class="btn-green btn-block" data-act="log-week" style="margin-top:14px">${logged ? 'Update this week' : 'I moved it, log this week'}</button>
     ${logged ? `<div class="hint" style="margin-top:8px">Logged on ${short(parseISO(logged.date))}. Logging again replaces it.</div>` : ''}
-  </div>
-  ${quickActions()}
+  </div>`, 1, 1], [quickActions(), 1, 2], [`
   <div class="tiles">
     ${tile('spend','cash','#22c55e','How much can I spend this week?', wb.left === null ? 'Log Friday to see' : fmt0(wb.left) + ' left', wb.left === null ? 'muted' : wb.left < 0 ? 'red' : 'green')}
     ${tile('due','clock','#f5b014',"What's due next?", nx ? esc(nx.name) + ' · ' + short(nx.d) : 'Nothing scheduled', nx ? 'yellow' : 'muted')}
     ${tile('where','pie','#f472b6','Where did my money go this month?', fmt0(monthOut) + ' out so far', '')}
     ${tile('goals','target','#38bdf8','How close am I to my savings goals?', goalT ? Math.round(Math.min(100, goalB / goalT * 100)) + '% saved' : 'Set goals on Savings', goalT ? 'green' : 'muted')}
-  </div>
+  </div>`, 1, 3], [`
   <div class="card"><div class="row"><div class="label">Wells Fargo accounts</div><b class="amt">${fmt(total)}</b></div>
-    <div class="chips" style="margin-top:12px">${state.accounts.map(a => `<div class="mchip" data-act="tab" data-id="accounts">${acctIco(a.id,'sm')}<div><div class="small muted ellip">${esc(a.name)}</div><b class="amt">${fmt0(a.balance)}</b></div></div>`).join('')}</div></div>
-  <div class="card"><div class="label">Savings progress</div><div class="list" style="margin-top:6px">${fundCard('family')}${fundCard('truck')}</div></div>
+    <div class="chips" style="margin-top:12px">${state.accounts.map(a => `<div class="mchip" data-act="tab" data-id="accounts">${acctIco(a.id,'sm')}<div><div class="small muted ellip">${esc(a.name)}</div><b class="amt">${fmt0(a.balance)}</b></div></div>`).join('')}</div></div>`, 2, 1], [`
+  <div class="card"><div class="label">Savings progress</div><div class="list" style="margin-top:6px">${fundCard('family')}${fundCard('truck')}</div></div>`, 2, 2], [`
   <div class="card"><div class="row"><div class="label">Coming up</div><button class="btn-small" data-act="tab" data-id="debts">All debts</button></div>
     <div class="list" style="margin-top:6px">${soon.length ? soon.map(o => { const n = daysBetween(t, o.d);
       return `<div class="item row debt" data-act="open-debt" data-id="${o.x.id}"><div class="li">${debtIco(o.x,'sm')}<div class="grow"><div style="font-weight:600" class="ellip">${esc(o.x.name)}</div><div class="small ${n <= 3 ? 'red' : 'muted'}">${n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : 'Due ' + short(o.d) + ' · ' + n + ' days'}</div></div></div><b class="amt">${fmt(o.x.payment)}</b></div>`; }).join('') : '<div class="empty">Nothing due in the next 10 days.</div>'}</div>
-  </div>`;
+  </div>`, 2, 3]], 2);
 }
 
 function updateSplit(){
@@ -561,8 +599,8 @@ function viewDebts(){
       <div class="row small" style="margin-top:10px;background:var(--card2);border-radius:10px;padding:8px 10px"><span class="muted">Next payment</span><b>${nextLine}</b></div>
       <div class="badges">${badges.join('')}</div></div>`;
   };
-  const group = (title, kind) => { const xs = state.debts.filter(x => x.kind === kind); return xs.length ? `<h2>${title}</h2>` + xs.map(card).join('') : ''; };
-  return `
+  const group = (title, kind) => { const xs = state.debts.filter(x => x.kind === kind), h = xs.map(card).join(''); return xs.length ? `<h2>${title}</h2>` + (wide() ? `<div class="dgroup">${h}</div>` : h) : ''; };
+  return cols([[`
   <div class="card">
     <div class="label">Total owed</div><div class="big">${fmt(owed)}</div>
     ${started ? bar((started - owed) / started * 100, 'var(--green)') + `<div class="small muted" style="margin-top:6px">${Math.round(Math.max(0, (started - owed) / started * 100))}% of all debt paid off</div>` : ''}
@@ -570,12 +608,12 @@ function viewDebts(){
       <div><div class="small muted">Still due this month</div><div class="mid" style="font-size:18px">${fmt(dueLeft)}</div></div>
       <div><div class="small muted">Next up</div><div style="font-weight:700">${next ? esc(next.x.name) : '—'}</div><div class="small muted">${next ? short(next.d) + ' · ' + fmt(next.x.payment) : ''}</div></div>
     </div>
-  </div>
+  </div>`, 1, 1], [`
   <div class="chips">${dated.map(o => { const n = daysBetween(t, o.d);
-    return `<div class="chip ${n <= 3 ? 'soon' : ''}" data-act="open-debt" data-id="${o.x.id}"><div class="small ${n <= 3 ? 'red' : 'muted'}">${short(o.d)}</div><b>${esc(o.x.name)}</b><div class="small">${fmt(o.x.payment)}</div></div>`; }).join('')}</div>
-  ${state.debts.length ? '' : '<div class="card empty">No debts or bills yet. Tap the button below to add your first one.</div>'}
-  ${group('Credit cards','card')}${group('Loans','loan')}${group('Monthly bills','bill')}
-  <button class="btn-block" data-act="edit-debt" data-id="">+ Add a debt or bill</button>`;
+    return `<div class="chip ${n <= 3 ? 'soon' : ''}" data-act="open-debt" data-id="${o.x.id}"><div class="small ${n <= 3 ? 'red' : 'muted'}">${short(o.d)}</div><b>${esc(o.x.name)}</b><div class="small">${fmt(o.x.payment)}</div></div>`; }).join('')}</div>`, 1, 2],
+  [state.debts.length ? '' : '<div class="card empty">No debts or bills yet. Tap the button below to add your first one.</div>', 1, 3],
+  [group('Credit cards','card'), 2, 1], [group('Loans','loan'), 2, 2], [group('Monthly bills','bill'), 2, 3],
+  ['<button class="btn-block" data-act="edit-debt" data-id="">+ Add a debt or bill</button>', 1, 4]], 2);
 }
 
 function viewSavings(){
@@ -589,12 +627,12 @@ function viewSavings(){
       ${bar(moved / f.weekly * 100, f.color)}</div>`; };
   const weeks = state.weeks.slice().sort((a,b) => a.week < b.week ? -1 : 1).slice(-8);
   const maxW = Math.max(1, ...weeks.map(w => w.family + w.truck));
-  return `${fund('family')}${fund('truck')}
+  return cols([[fund('family'), 1, 1], [fund('truck'), 1, 2], [`
   <div class="card"><div class="label">Saved per week</div>
     ${weeks.length ? `<div class="chart">${weeks.map(w => `<div class="col"><small>${fmt0(w.family + w.truck)}</small><div class="stack" style="${anim('height', (w.family + w.truck) / maxW * 100 + '%')}"><i style="flex:${w.family};background:var(--green)"></i><i style="flex:${w.truck};background:var(--blue)"></i></div><small>${short(parseISO(w.week))}</small></div>`).join('')}</div>
     <div class="small muted" style="margin-top:10px"><span class="dot" style="background:var(--green)"></span>Family <span class="dot" style="background:var(--blue);margin-left:10px"></span>Truck</div>` : '<div class="empty">Log your first Friday on the Home tab and it shows up here.</div>'}
-  </div>
-  ${weeks.length ? `<div class="card"><div class="label">Friday history</div><div class="list" style="margin-top:6px">${weeks.slice().reverse().map(w => `<div class="item"><div class="row"><b>Fri ${short(parseISO(w.week))}</b><b>${fmt(w.deposit)}</b></div><div class="small muted">Bills ${fmt0(w.bills)} · Family ${fmt0(w.family)} · Truck ${fmt0(w.truck)} · Personal ${fmt0(w.personal)}</div></div>`).join('')}</div></div>` : ''}`;
+  </div>`, 2, 1], [`
+  ${weeks.length ? `<div class="card"><div class="label">Friday history</div><div class="list" style="margin-top:6px">${weeks.slice().reverse().map(w => `<div class="item"><div class="row"><b>Fri ${short(parseISO(w.week))}</b><b>${fmt(w.deposit)}</b></div><div class="small muted">Bills ${fmt0(w.bills)} · Family ${fmt0(w.family)} · Truck ${fmt0(w.truck)} · Personal ${fmt0(w.personal)}</div></div>`).join('')}</div></div>` : ''}`, 2, 2]], 2);
 }
 
 /* ----- spending screen pieces ----- */
@@ -650,7 +688,7 @@ function receiptsCard(){
 function sheetFolder(cat){
   const p = rcptPeriod(ui.rcptRange, ui.rcptOffset), f = receiptFolders(p.a, p.b).find(x => x.cat === cat), items = f ? f.items : [];
   openSheet(`<div class="row"><div class="li">${catIco(cat,'lg')}<div><div class="mid">${esc(cat)}</div><div class="small muted">${esc(p.label)}</div></div></div><button class="x" data-act="close" aria-label="Close">×</button></div>
-    <div class="rgrid">${items.map(e => `<button class="rthumb" data-act="rcpt-view" data-id="${e.id}" aria-label="Receipt ${fmt(e.amount)}, ${short(parseISO(e.date))}"><div class="ph" data-rid="${esc(e.rid)}">Loading…</div><b>${fmt(e.amount)}</b><small>${short(parseISO(e.date))}</small></button>`).join('')}</div>`);
+    <div class="rgrid">${items.map(e => `<button class="rthumb" data-act="rcpt-view" data-id="${e.id}" aria-label="Receipt ${fmt(e.amount)}, ${short(parseISO(e.date))}"><div class="ph" data-rid="${esc(e.rid)}">Loading…</div><b>${fmt(e.amount)}</b><small>${short(parseISO(e.date))}</small></button>`).join('')}</div>`, wide() ? 'wide' : '');
   for (const e of items) loadThumb(e.rid).then(t => {
     const ph = document.querySelector(`#sheetBody .rthumb[data-id="${e.id}"] .ph`); if (!ph) return;
     if (t) ph.innerHTML = `<img src="${t}" alt="">`; else { ph.textContent = "Not on this phone yet"; ph.parentElement.classList.add('missing'); }
@@ -725,16 +763,11 @@ function viewSpending(){
   const items = purchasesIn(ws, we);
   const total = round2(items.reduce((s,e) => s + e.amount, 0));
   const lastTotal = spentIn(addDays(ws, -7), ws);
-  return `
+  return cols([[`
   <div class="card"><div class="label">Spent this week</div><div class="big">${fmt(total)}</div><div class="small muted">Since Friday ${short(ws)} · last week ${fmt0(lastTotal)}</div>
-    <div class="grid3" style="margin-top:14px"><button class="btn-green btn-ico" data-act="scan">${svg('camera')}Scan receipt</button><button class="btn-ico" data-act="photo-only">${svg('image')}Add photo</button><button class="btn-ico" data-act="add-exp">${svg('plus')}Log spending</button></div></div>
-  ${ringCard()}
-  ${receiptsCard()}
-  ${budgetCard()}
-  ${calCard()}
-  ${flowCard()}
-  ${subsCard()}
-  <div class="card"><div class="label">This week</div><div class="list" style="margin-top:6px">${items.length ? items.map(e => purchaseRow(e)).join('') : '<div class="empty">Nothing logged yet this week.</div>'}</div></div>`;
+    <div class="grid3" style="margin-top:14px"><button class="btn-green btn-ico" data-act="scan">${svg('camera')}Scan receipt</button><button class="btn-ico" data-act="photo-only">${svg('image')}Add photo</button><button class="btn-ico" data-act="add-exp">${svg('plus')}Log spending</button></div></div>`, 1, 1],
+  [ringCard(), 2, 1], [receiptsCard(), 2, 2], [budgetCard(), 1, 2], [calCard(), 3, 2], [flowCard(), 2, 3], [subsCard(), 3, 3],
+  [`<div class="card"><div class="label">This week</div><div class="list" style="margin-top:6px">${items.length ? items.map(e => purchaseRow(e)).join('') : '<div class="empty">Nothing logged yet this week.</div>'}</div></div>`, 3, 1]], 3);
 }
 
 function receiptStorage(){
@@ -749,20 +782,20 @@ function storageLine(){
 }
 function viewAccounts(){
   const total = state.accounts.reduce((s,a) => s + a.balance, 0);
-  return `
+  return cols([[`
   <div class="card"><div class="label">Total across Wells Fargo</div><div class="big" id="acctTotal">${fmt(total)}</div><div class="small muted">Type what's in each account any time. Logging a Friday updates these for you.</div></div>
   <div class="acct-grid">${state.accounts.map(a => `<div class="acard"><div class="row">${acctIco(a.id)}<span class="small muted">Wells Fargo</span></div>
     <div><div style="font-weight:700" class="ellip">${esc(a.name)}</div><div class="small muted ellip">${esc(a.note)}</div></div>
-    <input class="acct-input" data-id="${a.id}" inputmode="decimal" value="${a.balance ? a.balance.toFixed(2) : ''}" placeholder="$0" aria-label="${esc(a.name)} balance"></div>`).join('')}</div>
-  <div class="card"><div class="row"><div class="li">${ico('cloud','#38bdf8')}<div><div style="font-weight:700">Share with your wife</div><div class="small muted" id="syncLine">${esc(syncLine())}</div></div></div><button class="btn-small" data-act="sync-setup">${sync.cfg ? 'Manage' : 'Sign in'}</button></div></div>
+    <input class="acct-input" data-id="${a.id}" inputmode="decimal" value="${a.balance ? a.balance.toFixed(2) : ''}" placeholder="$0" aria-label="${esc(a.name)} balance"></div>`).join('')}</div>`, 0, 1], [`
+  <div class="card"><div class="row"><div class="li">${ico('cloud','#38bdf8')}<div><div style="font-weight:700">Share with your wife</div><div class="small muted" id="syncLine">${esc(syncLine())}</div></div></div><button class="btn-small" data-act="sync-setup">${sync.cfg ? 'Manage' : 'Sign in'}</button></div></div>`, 1, 1], [`
   <div class="card"><div class="label">Backup</div><div class="hint" style="margin:6px 0 12px">Everything is saved on this phone. Make a backup file now and then, so nothing gets lost. Receipt photos aren't in the backup file.</div>${storageLine()}
     <div class="grid2"><button data-act="export">Save backup</button><button data-act="import">Restore backup</button></div>
     <button class="btn-block" data-act="paste" style="margin-top:10px">Paste backup text</button>
-    <button class="btn-red btn-block" data-act="reset" style="margin-top:10px">Reset to starting data</button></div>`;
+    <button class="btn-red btn-block" data-act="reset" style="margin-top:10px">Reset to starting data</button></div>`, 2, 1]], 2);
 }
 
 /* ---------- sheets ---------- */
-function openSheet(html){ $('#sheetBody').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.remove('hidden'); $('#sheetBody').scrollTop = 0; }
+function openSheet(html, cls){ $('#sheetBody').className = 'sheet-card' + (cls ? ' ' + cls : ''); $('#sheetBody').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.remove('hidden'); $('#sheetBody').scrollTop = 0; }
 function closeSheet(){ $('#sheet').classList.add('hidden'); scanToken++; pendingPhoto = {mode:null}; }
 /* photo on the Log spending / purchase sheets: nothing is stored until Save */
 let pendingPhoto = {mode:null};
@@ -1541,6 +1574,14 @@ function restoreFrom(text){
   const del = state.deleted;
   state = normalize(s); state.deleted = Object.assign({}, del, state.deleted); save(); closeSheet(); render(); alert('Backup restored.');
 }
+WIDE.addEventListener('change', () => { // re-lay the page now, even mid-typing, and put the cursor back where it was
+  const a = document.activeElement, inView = a && $('#view').contains(a);
+  const key = inView && (a.id ? '#' + a.id : a.dataset.id && a.className ? '.' + a.className.split(' ')[0] + '[data-id="' + a.dataset.id + '"]' : null);
+  const sel = inView && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  render(); pendingRender = false;
+  const b = key && document.querySelector('#view ' + key);
+  if (b){ if ('value' in a && b.value !== a.value) b.value = a.value; b.focus(); if (sel) try { b.setSelectionRange(sel[0], sel[1]); } catch(e){} }
+});
 window.addEventListener('online', () => { if (sync.cfg){ if (!sync.ref) syncStart(); else pushNow().catch(() => {}); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ if (ui.tab === 'home' || ui.tab === 'spending') safeRender(); if (sync.ref) uploadPending(); } });
 
