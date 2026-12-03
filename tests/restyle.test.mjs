@@ -178,3 +178,32 @@ test('this week: 5 rows then View more expands with delete kept', () => withApp(
   await page.evaluate(() => actions.tab('home')); await page.evaluate(() => actions.tab('spending'));
   assert.equal(await page.locator('[data-card="week"] .row2').count(), 5);
 }));
+
+// ---------- Task 5 ----------
+test('home accounts: list rows with a total bar', () => withApp({}, async (page) => {
+  await page.evaluate(() => { state.accounts[0].balance = 100; state.accounts[1].balance = 250; saveQuiet(); ui.tab = 'home'; render(); });
+  const card = page.locator('[data-card="accts"]');
+  assert.equal(await card.locator('.row2').count(), 5);
+  assert.match(await card.locator('.inset').innerText(), /Total\s*\$350\.00/);
+  await card.locator('.row2').first().click();
+  assert.equal(await page.evaluate(() => ui.tab), 'accounts');
+}));
+
+test('home coming up: rows keep open-debt', () => withApp({}, async (page) => {
+  await page.evaluate(() => { state.debts.push({ id: 'd1', name: 'Visa', kind: 'card', balance: 500, start: 900, payment: 50, freq: 'monthly', dueDay: addDays(today(), 3).getDate(), history: [] }); saveQuiet(); ui.tab = 'home'; render(); });
+  assert.equal(await page.locator('.row2[data-act="open-debt"]').count(), 1);
+}));
+
+test('debts: total owed headline and solid large tiles', () => withApp({}, async (page) => {
+  await seedTypicalWeek(page); await go(page, 'debts');
+  const owed = await page.evaluate(() => fmt(state.debts.reduce((s, x) => s + (x.balance || 0), 0)));
+  assert.equal((await page.locator('#view .card .big').first().innerText()).trim(), owed);
+  const lg = page.locator('.card.debt .ico.lg');
+  assert.ok(await lg.count() >= 3);
+  assert.notEqual(await lg.first().evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+}));
+
+test('debts: group headings are sentence case', () => withApp({}, async (page) => {
+  await seedTypicalWeek(page); await go(page, 'debts');
+  assert.equal(await css(page, '#view h2', 'textTransform'), 'none');
+}));
