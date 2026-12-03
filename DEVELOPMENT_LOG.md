@@ -8,6 +8,7 @@ Newest first. Each entry lists what changed, the files involved and how it was v
 - **Created:** `PROJECT_OVERVIEW.md`, `HANDOVER.md`, `DEVELOPMENT_LOG.md`, `ARCHITECTURE.md`, `DESIGN_GUIDELINES.md`, `TASKS.md`, `KNOWN_ISSUES.md`, `SETUP.md`, `AGENTS.md`, `CLAUDE.md`. No app code changed.
 - **Verified:** full test suite run before writing the docs: 147 passed, 0 failed (attach 7, balances 16, folders 9, layout 22, push-message 12, push-send 13, push-ui 25, receipts 7, restyle 23, review 8, storage 5).
 - **Branch:** `claude/dreamy-ride-9rpsan` (based on `main` at `75fb2e7`).
+- **Pull request:** https://github.com/sajad96s/Financial-freedom/pull/6 (opened 2026-12-03 after re-checking: 10 files present, only new Markdown files in the diff, no conflicts with `main`, no sensitive data found). Not merged.
 
 ## 2026-12-03 — Bill reminders (PR #5, merged)
 

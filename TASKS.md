@@ -10,7 +10,7 @@ Priorities: **P1** must do next, **P2** should do, **P3** nice to have. Update t
 
 - **P1 — Owner action, unverified:** complete the bill reminder setup in `docs/push-setup.md` (publish rules, add 4 GitHub secrets, re-add app to both Home Screens, turn on, run a forced test). The AI session cannot see whether this was done.
 - **P1 — Owner decision:** what to build next. No roadmap is written down; ask before starting new features.
-- **P2 — Owner review:** merge the documentation branch `claude/dreamy-ride-9rpsan` into `main` when happy with it.
+- **P2 — Owner review:** review and merge pull request https://github.com/sajad96s/Financial-freedom/pull/6 (documentation branch `claude/dreamy-ride-9rpsan` → `main`).
 - **P3 — Possible later features named in specs (not approved yet):** shrinking older receipt photos (mentioned in the storage warning); weekly or "varies" bill reminders; overdue reminders. All were listed as non-goals for now.
 
 ## Completed

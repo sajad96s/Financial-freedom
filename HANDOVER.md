@@ -6,7 +6,7 @@ _Last updated: 2026-12-03, by Claude Code (documentation setup session)._
 
 - **Stable.** All features listed in `PROJECT_OVERVIEW.md` are merged into `main` (latest merge: PR #5, bill reminders, commit `75fb2e7`).
 - **Tests:** 147 passed, 0 failed on 2026-12-03 (`node --test` per file in `tests/`, after `npm ci` in `push/`).
-- **Open pull requests:** none. Other remote branches (`claude/fervent-heisenberg-oshbu8`, `claude/festive-goodall-is1rrl`, `claude/nice-davinci-ofanny`) are fully merged into `main` and hold no extra work.
+- **Open pull requests:** https://github.com/sajad96s/Financial-freedom/pull/6 (this documentation set, waiting for the owner's approval; do not merge without it). Other remote branches (`claude/fervent-heisenberg-oshbu8`, `claude/festive-goodall-is1rrl`, `claude/nice-davinci-ofanny`) are fully merged into `main` and hold no extra work.
 
 ## What was done in the last session
 
@@ -14,7 +14,7 @@ Only documentation: added the full handover document set and `AGENTS.md` / `CLAU
 
 ## Working branch
 
-`claude/dreamy-ride-9rpsan`, pushed to GitHub. Not merged into `main` — waiting for the owner's approval.
+`claude/dreamy-ride-9rpsan`, pushed to GitHub. Pull request https://github.com/sajad96s/Financial-freedom/pull/6 targets `main`; not merged — waiting for the owner's approval.
 
 ## Unfinished work
 
@@ -23,7 +23,7 @@ Only documentation: added the full handover document set and `AGENTS.md` / `CLAU
 
 ## Exact stopping point
 
-Documentation committed and pushed on `claude/dreamy-ride-9rpsan`. Nothing half-done.
+Documentation committed and pushed on `claude/dreamy-ride-9rpsan`, and opened as pull request https://github.com/sajad96s/Financial-freedom/pull/6. Nothing half-done.
 
 ## Next step
 
