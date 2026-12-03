@@ -28,6 +28,22 @@ service cloud.firestore {
       match /thumbs/{receiptId} {
         allow read, write: if isFamily();
       }
+
+      // Each phone's bill-reminder sign-up (saved by the Bill reminders card)
+      match /push/{pid} {
+        allow read, delete: if isFamily();
+        allow create, update: if isFamily()
+          && pid.matches('^[0-9a-f]{64}$')
+          && request.resource.data.keys().hasOnly(['endpoint', 'keys', 'by', 'createdAt'])
+          && request.resource.data.endpoint is string
+          && request.resource.data.endpoint.size() <= 1000
+          && request.resource.data.endpoint.matches('^https://.*')
+          && request.resource.data['keys'] is map
+          && request.resource.data['keys'].keys().hasOnly(['p256dh', 'auth'])
+          && request.resource.data['keys'].p256dh is string && request.resource.data['keys'].p256dh.size() <= 200
+          && request.resource.data['keys'].auth is string && request.resource.data['keys'].auth.size() <= 100
+          && request.resource.data.by == request.auth.token.email;
+      }
     }
 
     // Everything else is locked.

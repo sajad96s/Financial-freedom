@@ -1,0 +1,11 @@
+{
+  "name": "financial-freedom-push",
+  "private": true,
+  "type": "module",
+  "description": "Sends the morning bill reminder to the phones that turned notifications on.",
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "firebase-admin": "14.5.1",
+    "web-push": "3.6.7"
+  }
+}

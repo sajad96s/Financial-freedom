@@ -515,6 +515,7 @@ function render(animate){
   renderTabs();
   const view = $('#view');
   view.innerHTML = build(() => ({home:viewHome, debts:viewDebts, savings:viewSavings, spending:viewSpending, accounts:viewAccounts})[ui.tab](), animate);
+  if (ui.tab === 'accounts') renderPush().catch(() => {});
   if (ui.tab === 'home') updateSplit();
   if (animate) runAnim(view);
   pendingRender = false;
@@ -862,6 +863,7 @@ function viewAccounts(){
     <div><div style="font-weight:700" class="ellip">${esc(a.name)}</div><div class="small muted ellip">${esc(a.note)}</div></div>
     <input class="acct-input" data-id="${a.id}" inputmode="decimal" value="${a.balance ? a.balance.toFixed(2) : ''}" placeholder="$0" aria-label="${esc(a.name)} balance"></div>`).join('')}</div>`, 0, 1], [`
   <div class="card"><div class="row"><div class="li">${ico('cloud','#38bdf8')}<div><div style="font-weight:700">Share with your wife</div><div class="small muted" id="syncLine">${esc(syncLine())}</div></div></div><button class="btn-small" data-act="sync-setup">${sync.cfg ? 'Manage' : 'Sign in'}</button></div></div>`, 1, 1], [`
+  <div class="card"><div class="row"><div class="li">${ico('clock','#f5b014')}<div><div style="font-weight:700">Bill reminders</div><div class="small muted" id="pushLine">${esc(pushView().line)}</div></div></div><button class="btn-small" id="pushBtn" data-act="push-toggle" style="white-space:nowrap${pushView().show ? '' : ';display:none'}">${pushView().btn}</button></div></div>`, 1, 2], [`
   <div class="card"><div class="label">Backup</div><div class="hint" style="margin:6px 0 12px">Everything is saved on this phone. Make a backup file now and then, so nothing gets lost. Receipt photos aren't in the backup file.</div>${storageLine()}
     <div class="grid2"><button data-act="export">Save backup</button><button data-act="import">Restore backup</button></div>
     <button class="btn-block" data-act="paste" style="margin-top:10px">Paste backup text</button>
@@ -1375,6 +1377,96 @@ async function fbLoad(){
   return (sync.fb = {authM, auth, fs});
 }
 function disconnect(){ if (sync.unsub) sync.unsub(); clearTimeout(sync.retry); clearTimeout(sync.timer); sync.unsub = null; sync.ref = null; }
+/* ---------- bill reminders (Web Push; the GitHub Actions sender reads households/family/push/*) ---------- */
+const VAPID_PUBLIC = 'BGpkFiOioftKAHIPW5l_ZBuTtQZmbw5GdnARf5vuhMXnb_WCwOGEBeqIhoOpaWhGx_B0kJ47XMGbJKjGeGuYb9s';
+const PUSH_LINES = {
+  unsupported: 'Open Financial Freedom from your Home Screen to get reminders (iPhone, iOS 16.4 or later).',
+  signedout: 'Sign in to turn on reminders.',
+  off: 'A heads-up at 9 a.m. when a bill is due in the next 3 days.',
+  on: 'On for this phone.',
+  blocked: 'Notifications are blocked. Turn them on in iPhone Settings > Notifications > Financial Freedom.',
+  saveFailed: 'Could not save. Check the Firestore rules are published.'
+};
+let pushBusy = false, pushMsg = '', pushWait = 15000, pushShortWait = 4000, pushCache = null;
+const pushTest = n => window.__FF_TEST__ && window.__FF_TEST__.push && window.__FF_TEST__.push[n];
+const pushTimeout = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), pushWait))]);
+const pushShort = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), pushShortWait))]);
+const pushReg = () => navigator.serviceWorker.ready; // only for subscribing, which needs an active worker; wrapped in a timeout by the caller
+const pushHave = async () => navigator.serviceWorker.getRegistration(); // resolves undefined, never hangs, when no worker is registered
+const pushApi = {
+  supported(){ const t = pushTest('supported'); if (t) return !!t();
+    if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return false;
+    if (/iPhone|iPad/.test(navigator.userAgent)) return !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+    return true; },
+  permission(){ const t = pushTest('permission'); return t ? t() : Notification.permission; },
+  request(){ const t = pushTest('request'); return t ? t() : Notification.requestPermission(); },
+  async getSub(){ const t = pushTest('getSub'); if (t) return t(); const r = await pushHave(); const s = r && await r.pushManager.getSubscription(); return s ? s.toJSON() : null; },
+  async subscribe(key){ const t = pushTest('subscribe'); if (t) return t(key);
+    let b = key.replace(/-/g, '+').replace(/_/g, '/'); b += '===='.slice(b.length % 4 || 4);
+    const raw = atob(b), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
+    return (await (await pushTimeout(pushReg())).pushManager.subscribe({userVisibleOnly: true, applicationServerKey: u})).toJSON(); },
+  async unsubscribe(){ const t = pushTest('unsubscribe'); if (t) return t(); const r = await pushHave(); const s = r && await r.pushManager.getSubscription(); if (s) await s.unsubscribe(); },
+  save(id, data){ const t = pushTest('save'); return t ? t(id, data) : sync.fs.setDoc(sync.fs.doc(sync.db, 'households', HOUSEHOLD, 'push', id), {...data, createdAt: sync.fs.serverTimestamp()}); },
+  remove(id){ const t = pushTest('remove'); return t ? t(id) : sync.fs.deleteDoc(sync.fs.doc(sync.db, 'households', HOUSEHOLD, 'push', id)); }
+};
+async function subId(endpoint){ const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint)); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); }
+async function pushState(){
+  if (!pushApi.supported()) return 'unsupported';
+  if (!sync.cfg) return 'signedout';
+  const perm = pushApi.permission();
+  if (perm === 'denied') return 'blocked';
+  if (perm === 'granted'){ try { if (await pushShort(pushApi.getSub())) return 'on'; } catch(e){} }
+  return 'off';
+}
+function pushQuick(){ // state without touching the service worker, so the card can be drawn synchronously
+  if (!pushApi.supported()) return 'unsupported';
+  if (!sync.cfg) return 'signedout';
+  return pushApi.permission() === 'denied' ? 'blocked' : 'off';
+}
+function pushView(st){
+  if (!st){ const q = pushQuick(); st = pushCache && pushCache.st === 'on' && q === 'off' ? 'on' : q; }
+  return {st, line: st === 'off' && pushMsg ? pushMsg : PUSH_LINES[st], show: st === 'off' || st === 'on', btn: st === 'on' ? 'Turn off' : 'Turn on'};
+}
+async function renderPush(){
+  const st = await pushState(); pushCache = {st};
+  const line = $('#pushLine'), btn = $('#pushBtn'); if (!line || !btn) return;
+  const v = pushView(st);
+  line.textContent = v.line; btn.style.display = v.show ? '' : 'none'; btn.textContent = v.btn;
+}
+async function pushSave(sub){ // one doc per phone, keyed by sha256 of the endpoint
+  await pushTimeout(pushApi.save(await subId(sub.endpoint), {endpoint: sub.endpoint, keys: {p256dh: sub.keys.p256dh, auth: sub.keys.auth}, by: sync.cfg.email}));
+}
+async function pushForget(){ // delete this phone's doc and unsubscribe; never throws or hangs (about 4s at most), so sign-out always finishes
+  try {
+    if (!pushApi.supported() || pushApi.permission() !== 'granted') return;
+    await pushShort((async () => {
+      let id = null; // delete the doc and unsubscribe side by side: a stalled offline delete must not keep the phone subscribed
+      try { const sub = await pushApi.getSub(); if (sub) id = await subId(sub.endpoint); } catch(e){}
+      await Promise.allSettled([id ? Promise.resolve().then(() => pushApi.remove(id)) : null, pushApi.unsubscribe()]);
+    })());
+  } catch(e){}
+}
+async function pushToggle(){
+  if (pushBusy || !pushApi.supported() || !sync.cfg) return;
+  pushBusy = true; pushMsg = '';
+  // Read permission and ask for it before any await: iOS only shows the prompt inside the tap's own tick.
+  const perm0 = pushApi.permission(), req = perm0 === 'default' ? pushApi.request() : null;
+  const btn = $('#pushBtn'); if (btn) btn.disabled = true;
+  try {
+    let perm = perm0;
+    if (req) perm = await req;
+    else if (perm0 === 'granted' && await pushState() === 'on'){ await pushForget(); return; }
+    if (perm === 'granted'){
+      try { const sub = await pushApi.subscribe(VAPID_PUBLIC); await pushSave(sub); }
+      catch(e){ pushMsg = PUSH_LINES.saveFailed; try { await pushShort(pushApi.unsubscribe()); } catch(e2){} }
+    }
+  } catch(e){ pushMsg = PUSH_LINES.saveFailed; }
+  finally { pushBusy = false; if ($('#pushBtn')) $('#pushBtn').disabled = false; await renderPush(); }
+}
+async function pushRefresh(){ // on launch: re-save this phone's subscription so a stale or missing doc heals
+  if (!sync.cfg || !pushApi.supported() || pushApi.permission() !== 'granted') return;
+  const sub = await pushShort(pushApi.getSub()); if (sub) await pushSave(sub);
+}
 async function syncStart(){
   if (!sync.cfg || !fbConfigured()) return;
   let done; sync.ready = new Promise(r => done = r);
@@ -1398,6 +1490,7 @@ async function syncStart(){
     }, e => setSync('error', e.code === 'permission-denied' ? DENIED : e.message));
     uploadPending();
     if (sync.status !== 'error') setSync('ok');
+    pushRefresh().catch(() => {});
   } catch(e){
     sync.ref = null;
     if (e.code === 'permission-denied'){ setSync('error', DENIED); return; }
@@ -1675,9 +1768,11 @@ const actions = {
     await auth.currentUser.getIdToken(true); await syncStart(); sheetSync(); render(); }); },
   'sync-resend'(){ authAction(async () => { const {authM, auth} = await fbLoad(); await authM.sendEmailVerification(auth.currentUser); toast('Email sent'); }); },
   'sync-now'(){ if (!sync.ref) syncStart(); else pushNow().catch(() => {}); toast('Syncing…'); },
-  'sync-signout'(){ if (!confirm('Sign out on this phone? Your data stays on this phone.')) return;
+  'push-toggle'(){ pushToggle(); },
+  async 'sync-signout'(){ if (!confirm('Sign out on this phone? Your data stays on this phone.')) return;
+    await pushForget();
     disconnect(); if (sync.fb) sync.fb.authM.signOut(sync.fb.auth).catch(() => {});
-    sync.cfg = null; localStorage.removeItem(SYNC_KEY); setSync('off'); closeSheet(); render(); },
+    sync.cfg = null; pushCache = null; localStorage.removeItem(SYNC_KEY); setSync('off'); closeSheet(); render(); },
   export(){
     const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'financial-freedom-backup-' + iso(today()) + '.json';
@@ -1752,6 +1847,7 @@ window.addEventListener('online', () => { if (sync.cfg){ if (!sync.ref) syncStar
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ if (ui.tab === 'home' || ui.tab === 'spending') safeRender(); if (sync.ref) uploadPending(); } });
 
 render(true);
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 if (sync.cfg){ setSync('connecting'); syncStart(); }
 </script>
 </body>

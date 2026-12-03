@@ -1,0 +1,45 @@
+name: reminders
+
+# 9:05 a.m. Pacific: 16:05 UTC in daylight time, 17:05 UTC in standard time.
+# Both run; push/send.mjs only sends when it is the 9 a.m. hour in Los Angeles, and only once a day.
+on:
+  schedule:
+    - cron: '5 16 * * *'
+    - cron: '5 17 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Send now, as a test (does not use up today''s reminder)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run at a time, so two runs can't both pass the once-a-day check and send twice.
+concurrency:
+  group: reminders
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: push
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: push/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node send.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          FORCE: ${{ inputs.force || false }}
