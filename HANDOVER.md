@@ -2,6 +2,14 @@
 
 _Last updated: 2026-12-03, by Claude Code, after the documentation pull request was merged._
 
+## Current checkpoint — Affirm loans
+
+Branch `codex/affirm-loans` is based on main at `511608f`, after the Friday split fix. The new Affirm section is on Debts beside monthly bills. It saves household records through the existing sync, hides paid-off plans while retaining payment history, and supports five-second undo. Friday reserves full payments per destination before savings, and the existing push sender includes Affirm due dates. The starting-loan importer is duplicate-safe, with private values supplied separately.
+
+**Verification:** 155 application tests passed, including six new Affirm cases. One existing five-pixel desktop Home overflow failed identically on current main. The screenshot test exercised file selection and confirmation with stubbed OCR.
+
+**Single next step:** review the pull request. After approved release, paste the private starting list once, then verify sharing and the screenshot flow on an iPhone. Progress tracks payments against the starting balance when the original principal is unavailable. No actual screenshots, balances, or production records were added to GitHub.
+
 ## Current checkpoint — Friday split
 
 The owner requested two changes on `codex/friday-split-due-bills`, based on `main` at `3224a87`. `computeSplit` reserves full unpaid monthly bills due before the next Friday and subtracts negative account balances from personal money. The split card uses its existing items and text sizing. Logging updates the app's recorded balances via `save()`, with cover allocations saved so re-logging does not repeat them. No bank transfer is made.

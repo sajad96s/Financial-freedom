@@ -8,7 +8,7 @@ const box = (page, sel) => page.locator(sel).first().evaluate((el) => { const r 
 test('phone: card order per tab is unchanged', () => withApp({}, async (page) => {
   await seedTypicalWeek(page);
   assert.deepEqual(await cardOrder(page, 'home'), ["This Friday's deposit", 'div.qa', 'div.tiles', 'Wells Fargo accounts', 'Savings progress', 'Coming up']);
-  assert.deepEqual(await cardOrder(page, 'debts'), ['Total owed', 'div.chips', 'h2.:Credit cards', 'div.card.debt', 'h2.:Loans', 'div.card.debt', 'h2.:Monthly bills', 'div.card.debt', 'button.btn-block']);
+  assert.deepEqual(await cardOrder(page, 'debts'), ['Total owed', 'div.chips', 'h2.:Credit cards', 'div.card.debt', 'h2.:Loans', 'div.card.debt', 'h2.:Monthly bills', 'div.card.debt', 'affirm', 'button.btn-block']);
   assert.deepEqual(await cardOrder(page, 'spending'), ['Spent this week', 'ringCard', 'storesCard', 'rcptCard', 'budgetCard', 'dailyCard', 'calCard', 'flowCard', 'subsCard', 'This week']);
   assert.deepEqual(await cardOrder(page, 'accounts'), ['Total across Wells Fargo', 'div.acct-grid', 'div.card', 'div.card', 'Backup']);
   assert.deepEqual((await cardOrder(page, 'savings')).slice(0, 3), ['div.card.debt', 'div.card.debt', 'Saved per week']);
@@ -75,7 +75,7 @@ test('wide: home, savings, debts and accounts columns', () => withApp(WIDE, asyn
   assert.deepEqual(await colsOf(page, 'savings', '.cols.n2'), [['div.card.debt', 'div.card.debt'], ['Saved per week', 'Friday history']]);
   const d = await colsOf(page, 'debts', '.cols.n2');
   assert.deepEqual(d[0], ['Total owed', 'div.chips', 'button.btn-block']);
-  assert.deepEqual(d[1], ['h2.:Credit cards', 'div.dgroup', 'h2.:Loans', 'div.dgroup', 'h2.:Monthly bills', 'div.dgroup']);
+  assert.deepEqual(d[1], ['h2.:Credit cards', 'div.dgroup', 'h2.:Loans', 'div.dgroup', 'h2.:Monthly bills', 'div.dgroup', 'affirm']);
   // Ruling: debt cards sit 2 per row only when each gets at least 320px; narrower ones are unreadable.
   assert.equal(await page.locator('.dgroup').first().evaluate((el) => getComputedStyle(el).display), 'grid');
   for (const w of await page.locator('.dgroup .card').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))) assert.ok(w >= 320, 'debt card ' + w);

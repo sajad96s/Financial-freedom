@@ -42,6 +42,14 @@ export function buildMessage(state, today) {
     if (hist.some((h) => h && typeof h.date === 'string' && h.date.slice(0, 7) === ym)) continue;
     items.push({ days, line: String(b.name || 'Bill') + ' ' + money(b.payment) + ' ' + when(days) });
   }
+  const affirm = Array.isArray(s.affirm) ? s.affirm : [];
+  for (const loan of affirm) {
+    if (!loan || loan.status === 'paidOff' || !(loan.remaining >= .01) || !loan.dueDay || !/^\d{4}-\d{2}-\d{2}$/.test(loan.nextDue || '')) continue;
+    const days = (Date.parse(loan.nextDue) - Date.parse(today)) / DAY;
+    if (!(days >= 0 && days <= LEAD_DAYS)) continue;
+    const amount = loan.paymentsLeft <= 1 ? loan.remaining : Math.min(loan.remaining, loan.payment);
+    items.push({ days, line: String(loan.name || 'Affirm') + ' (Affirm) ' + money(amount) + ' ' + when(days) });
+  }
   for (const u of subs) {
     if (!u) continue;
     const { days } = nextOccurrence(Math.min(31, Math.max(1, Math.floor(+u.day) || 1)), today);
