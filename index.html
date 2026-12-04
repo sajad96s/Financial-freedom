@@ -40,6 +40,11 @@ main{padding:10px 16px 24px;max-width:560px;margin:0 auto;display:flex;flex-dire
 .green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--yellow)}
 .bar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:10px}
 .bar>i{display:block;height:100%;border-radius:99px;transition:width .9s var(--ease)}
+.affirm-name{flex:1;min-width:0;padding:0;text-align:left;background:transparent;border-radius:4px}
+.affirm-amount{flex:none;white-space:nowrap}
+.affirm-meta{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;margin-top:4px}
+.affirm-summary,.affirm-pay{margin-top:12px}
+.affirm-pay{justify-content:flex-end}
 .list>.item{padding:12px 0;border-top:1px solid var(--line)}
 .list>.item:first-child{border-top:0;padding-top:4px}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:8px;vertical-align:middle}
@@ -695,23 +700,41 @@ function affirmNextDay(day){
   const date = at(t.getFullYear(),t.getMonth());
   return iso(date < t ? at(t.getFullYear(),t.getMonth()+1) : date);
 }
+function affirmProgress(x){
+  if (x.originalTotal > 0) return (x.originalTotal - x.remaining) / x.originalTotal * 100;
+  const term = Number(x.totalPayments || x.name.match(/\b\d+\s+of\s+(\d+)\b/i)?.[1]);
+  if (term > 0) return (term - x.paymentsLeft) / term * 100;
+  return x.start > 0 ? (x.start - x.remaining) / x.start * 100 : 0;
+}
 function affirmCards(){
   const loans = activeAffirm().sort((a,b) => (a.nextDue || '9999').localeCompare(b.nextDue || '9999'));
   const owed = loans.reduce((n,x) => n+x.remaining,0);
   const due = affirmDue(monthStart(), nextMonthStart()).reduce((n,x) => n+affirmAmount(x),0);
+  const friday = weekStart();
+  const dueThisWeek = new Set(affirmDue(friday, addDays(friday, 7)).map(x => x.id));
+  let lastPayment = null;
+  for (const x of loans){
+    if (!x.dueDay || !x.nextDue) continue;
+    const finalDate = addMonths(parseISO(x.nextDue), Math.max(0, x.paymentsLeft - 1));
+    if (Number.isFinite(+finalDate) && (!lastPayment || finalDate > lastPayment)) lastPayment = finalDate;
+  }
+  const debtFree = lastPayment ? MONTHS[lastPayment.getMonth()] + ' ' + lastPayment.getFullYear() : '—';
   return `<details id="affirm" ${loans.length ? 'open' : ''}><summary>Affirm loans</summary>
     <div class="card">${cardHead('Total Affirm owed', fmt(owed))}
-      <div class="grid2"><div><div class="small muted">Due this month</div><b>${fmt(due)}</b></div>
-      <div><div class="small muted">Loans left</div><b>${loans.length}</b></div></div></div>
+      <div class="grid2 affirm-summary"><div><div class="small muted">Due this month</div><div class="mid">${fmt(due)}</div></div>
+      <div><div class="small muted">Loans left</div><div class="mid">${loans.length}</div></div></div>
+      <div class="small muted affirm-summary">Debt-free: <b>${debtFree}</b></div></div>
     ${loans.map(x => {
-      const progress = Math.max(0, (1-x.remaining/x.start)*100);
+      const progress = Math.max(0, Math.min(100, affirmProgress(x)));
       return `<div class="card debt" data-act="affirm-edit" data-id="${esc(x.id)}">
-        <div class="row"><button class="btn-small" data-act="affirm-edit" data-id="${esc(x.id)}">${esc(x.name)}</button>
-        <b class="big">${fmt(x.remaining)}</b></div>
-        <div class="small muted">${fmt(affirmAmount(x))}${x.estimated ? ' estimate' : ''}${x.nextDue && x.dueDay ? ' due '+short(parseISO(x.nextDue)) : ' per month'} · ${x.paymentsLeft} ${x.paymentsLeft === 1 ? 'payment' : 'payments'} left</div>
-        ${x.dueDay ? '' : '<span class="badge yellow">Add due day</span>'}
-        ${bar(progress, 'var(--green)')}<div class="row small"><span class="muted">${fmt(Math.max(0,x.start-x.remaining))} paid of ${fmt(x.start)}</span>
-        <button class="btn-small" data-act="affirm-paid" data-id="${esc(x.id)}">Paid</button></div></div>`;
+        <div class="row"><button class="name ellip affirm-name" title="${esc(x.name)}" data-act="affirm-edit" data-id="${esc(x.id)}">${esc(x.name)}</button>
+        <b class="mid affirm-amount">${fmt(x.remaining)}</b></div>
+        <div class="small muted affirm-meta"><span>${fmt(affirmAmount(x))}${x.estimated ? ' estimate' : ''}${x.nextDue && x.dueDay ? ' due '+short(parseISO(x.nextDue)) : ' per month'} · ${x.paymentsLeft} left</span>
+          ${x.dueDay ? '' : '<span class="badge yellow">Add due day</span>'}
+          ${dueThisWeek.has(x.id) ? '<span class="badge">Due this week</span>' : ''}</div>
+        <div role="progressbar" aria-label="${esc(x.name)} payoff progress" aria-valuenow="${Math.round(progress)}">
+          ${bar(progress, 'linear-gradient(90deg,var(--green),color-mix(in srgb,var(--green),var(--text) 35%))')}</div>
+        <div class="row affirm-pay"><button class="btn-small btn-green" data-act="affirm-paid" data-id="${esc(x.id)}">Mark paid</button></div></div>`;
     }).join('')}
     <button class="btn-block" data-act="affirm-edit">+ Add loan</button>
     <button class="btn-block" data-act="affirm-scan">Import from screenshots</button>

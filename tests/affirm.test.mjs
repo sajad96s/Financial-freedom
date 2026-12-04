@@ -39,7 +39,7 @@ test('Affirm uses the Friday through Thursday cutoff, full payments and per-loan
 test('Affirm final payment hides the card, retains history and supports undo', () => withApp({}, async page => {
   await page.clock.setFixedTime(new Date('2026-03-06T12:00:00'));
   await page.evaluate(text=>{ importAffirmSeed(text); ui.tab='debts'; render(); },FIXTURE);
-  await page.locator('#affirm .card.debt').filter({hasText:'Demo Final'}).getByRole('button',{name:'Paid'}).click();
+  await page.locator('#affirm .card.debt').filter({hasText:'Demo Final'}).getByRole('button',{name:'Mark paid',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:'Demo Final'}).count(),0);
   assert.match(await page.locator('#toast').textContent(), /Demo Final paid off/);
   assert.deepEqual(await page.evaluate(()=>{
@@ -100,3 +100,28 @@ test('Affirm reminder shares the existing timing and excludes paid-off or undate
   assert.equal(buildMessage(state,'2026-03-06').body,'Example (Affirm) $12.39 due in 3 days');
   assert.equal(buildMessage(state,'2026-03-05'),null);
 });
+
+for (const width of [375, 1440]){
+  test(`Affirm cards fit at ${width}px and show progress, the Friday window and the last payoff month`, () => withApp({width}, async page => {
+    await page.clock.setFixedTime(new Date('2026-03-06T12:00:00'));
+    await page.evaluate(text => {
+      importAffirmSeed(text + '\nExample Restaurant and Dessert Delivery via DoorDash (4 of 12) | 90 | 10 | 9');
+      state.affirm.find(x => x.name === 'Demo Market').originalTotal = 400;
+      ui.tab = 'debts';
+      render();
+    }, FIXTURE);
+    const section = page.locator('#affirm');
+    assert.match(await section.textContent(), /Debt-free: October 2026/);
+    assert.equal(await section.getByText('Due this week', {exact:true}).count(), 2);
+    const later = section.locator('.debt').filter({hasText:'Demo Later'});
+    assert.equal(await later.getByText('Due this week').count(), 0);
+    assert.equal(await section.getByRole('progressbar', {name:'Demo Market payoff progress'}).getAttribute('aria-valuenow'), '50');
+    const restaurant = section.locator('.debt').filter({hasText:'Example Restaurant'});
+    assert.equal(await restaurant.getByRole('progressbar').getAttribute('aria-valuenow'), '25');
+    assert.equal(await restaurant.getByText('Add due day').isVisible(), true);
+    assert.match(await restaurant.locator('.bar > i').evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient/);
+    assert.equal(await restaurant.locator('.affirm-name').evaluate(el => getComputedStyle(el).textOverflow), 'ellipsis');
+    const dimensions = await section.locator('.debt').evaluateAll(cards => cards.map(card => card.scrollWidth <= card.clientWidth));
+    assert.ok(dimensions.every(Boolean));
+  }));
+}
