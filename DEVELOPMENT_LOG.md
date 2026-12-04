@@ -2,6 +2,13 @@
 
 Newest first. Each entry lists what changed, the files involved and how it was verified. History before 2026-12-03 is reconstructed from `git log` and the specs in `docs/superpowers/`.
 
+## 2026-12-03 — Friday split due bills and overdrafts
+
+- Updated the split calculation, card detail, and existing weekly log action in `index.html`.
+- Added `tests/friday-split.test.mjs` for cutoff dates, paid bills, multiple negative balances, and replacement of old logs.
+- Updated the overview, architecture, tasks, and handover. No production data, styles, or deployment settings changed.
+- Full suite: 149 passed and one existing desktop layout failure, reproduced with identical overflow on unchanged main.
+
 ## 2026-12-03 — Documentation pull request merged
 
 - https://github.com/sajad96s/Financial-freedom/pull/6 merged into `main` by Claude Code with the owner's written approval (merge commit `496e997`), after re-checking: GitHub merge state clean, no conflicts, 10 new Markdown files only, no app/design/database/deployment files changed, no sensitive data found.
