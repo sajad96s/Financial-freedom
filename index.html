@@ -209,6 +209,8 @@ details ol{padding-left:20px;margin-top:8px;display:flex;flex-direction:column;g
 pre.code{font-size:11px;background:var(--card2);border-radius:10px;padding:10px;overflow-x:auto;white-space:pre;color:#b8c9bf}
 #toast{position:fixed;left:50%;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#e9f7ee;color:#04210f;font-weight:700;font-size:14px;padding:10px 16px;border-radius:99px;opacity:0;pointer-events:none;transition:all .25s var(--ease);z-index:50}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+#toast.show:has(button){pointer-events:auto}
+#toast button{margin-left:8px;color:inherit;background:transparent;padding:0;text-decoration:underline}
 /* wide screens (MacBook) */
 @keyframes pop{from{opacity:0;transform:scale(.97)}}
 @media (min-width:1024px){
@@ -255,6 +257,7 @@ pre.code{font-size:11px;background:var(--card2);border-radius:10px;padding:10px;
 
 <div class="sheet hidden" id="sheet"><div class="sheet-bg" data-act="close"></div><div class="sheet-card" id="sheetBody"></div></div>
 <div id="toast"></div>
+<input type="file" id="affirmFile" accept="image/*" multiple style="display:none">
 <input type="file" id="importFile" accept="application/json,.json" style="display:none">
 <input type="file" id="camFile" accept="image/*" capture="environment" style="display:none">
 <input type="file" id="photoFile" accept="image/*" style="display:none">
@@ -390,6 +393,7 @@ function seed(){
       {id:'truck',    name:'Truck savings', note:'Truck repair fund', balance:0}
     ],
     debts:[],
+    affirm:[],
     funds:{
       family:{name:'Family emergency fund', target:0, weekly:0, account:'savings', color:'var(--green)'},
       truck:{name:'Truck repair fund', target:0, weekly:0, account:'truck', color:'var(--blue)'}
@@ -405,7 +409,7 @@ function seed(){
 }
 function normalize(s){
   const d = seed();
-  for (const k of ['debts','spending','weeks','subs']) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ['debts','spending','weeks','subs','affirm']) if (!Array.isArray(s[k])) s[k] = [];
   for (const k of ['limits','merchantCats','deleted','mt']) if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {};
   if (!Array.isArray(s.accounts) || !s.accounts.length) s.accounts = d.accounts;
   if (!s.funds) s.funds = d.funds;
@@ -419,7 +423,7 @@ let prev = clone(state);
 /* Change tracking so two phones can merge their edits: every list item gets a
    last-changed time (_u), removed items leave a tombstone, and the other
    sections (goals, limits, learned stores) carry a last-changed time each. */
-const ARR = {debts:'id', accounts:'id', spending:'id', subs:'id', weeks:'week'};
+const ARR = {debts:'id', affirm:'id', accounts:'id', spending:'id', subs:'id', weeks:'week'};
 const LWW = ['funds','limits','merchantCats'];
 function stamp(){
   const now = Date.now();
@@ -488,7 +492,7 @@ function payoffMonths(x){
 const inRange = (dateStr, a, b) => { const d = parseISO(dateStr); return d >= a && d < b; };
 const purchasesIn = (a, b) => state.spending.filter(e => inRange(e.date, a, b)).sort((x,y) => x.date < y.date ? 1 : x.date > y.date ? -1 : 0);
 const spentIn = (a, b) => round2(state.spending.reduce((s,e) => s + (inRange(e.date, a, b) ? e.amount : 0), 0));
-const billsIn = (a, b) => round2(state.debts.reduce((s,x) => s + x.history.reduce((t,h) => t + (inRange(h.date, a, b) ? h.amount : 0), 0), 0));
+const billsIn = (a, b) => round2([...state.debts,...state.affirm].reduce((s,x) => s + x.history.reduce((t,h) => t + (inRange(h.date, a, b) ? h.amount : 0), 0), 0));
 const depositsIn = (a, b) => round2(state.weeks.reduce((s,w) => s + (inRange(w.week, a, b) ? w.deposit : 0), 0));
 const subsMonthly = () => round2(state.subs.reduce((s,x) => s + x.amount, 0));
 function catTotals(a, b){
@@ -557,11 +561,14 @@ function weekTransfers(w){
   moves.set('truck', w.truck);
   moves.set('personal', w.personal);
   for (const {id, amount} of w.covers || []) moves.set(id, round2((moves.get(id) || 0) + amount));
+  for (const {id, amount} of w.affirmMoves || []) moves.set(id, round2((moves.get(id) || 0) + amount));
   return moves;
 }
 function computeSplit(){
   const friday = weekStart(), dep = num(ui.deposit), bills = weeklyBills(friday);
-  let left = dep - bills;
+  const affirmMoves=affirmDue(friday,addDays(friday,7)).map(x=>({id:state.accounts.some(a=>a.id===x.account)?x.account:'payments',amount:affirmAmount(x)}));
+  const affirm = round2(affirmMoves.reduce((total,x)=>total+x.amount,0));
+  let left = dep - bills - affirm;
   const fam = Math.max(0, Math.min(state.funds.family.weekly, left)); left -= fam;
   const trk = Math.max(0, Math.min(state.funds.truck.weekly, left)); left -= trk;
   // Keep coverage already logged for this Friday. Only actual overdrafts
@@ -573,7 +580,7 @@ function computeSplit(){
     return {id:a.id, amount:round2((prior.get(a.id) || 0) + Math.max(0, shortfall - a.balance))};
   }).filter(a => a.amount > 0);
   const cover = round2(covers.reduce((total, a) => total + a.amount, 0));
-  return {dep, bills, fam, trk, covers, cover, personal: round2(left - cover)};
+  return {dep, bills, affirm, affirmMoves, fam, trk, covers, cover, personal: round2(left - cover)};
 }
 
 function quickActions(){
@@ -626,10 +633,11 @@ function updateSplit(){
   const famShort = F.family.weekly - s.fam, trkShort = F.truck.weekly - s.trk;
   el.innerHTML =
     line('payments', 'Payments only', 'Due bills plus weekly shares', s.bills) +
+    (s.affirm ? `<div class="item"><button class="btn-small" data-act="affirm-detail">Affirm due this week: ${fmt(s.affirm)}</button></div>` : '') +
     line('savings', 'Family savings', famShort > 0.005 ? 'Short ' + fmt(famShort) + ' this week' : 'Weekly target met', s.fam, famShort > 0.005) +
     line('truck', 'Truck savings', trkShort > 0.005 ? 'Short ' + fmt(trkShort) + ' this week' : 'Weekly target met', s.trk, trkShort > 0.005) +
     (s.cover ? `<div class="item small muted">Cover negative balance: ${fmt(s.cover)}</div>` : '') +
-    `<div class="item"><div class="label">Left for personal</div><div class="big ${s.personal < 0 ? 'red' : 'green'}">${fmt(s.personal)}</div>${s.personal < 0 ? (s.cover ? '<div class="small red">The deposit doesn\'t cover the full split.</div>' : '<div class="small red">The deposit doesn\'t cover this week\'s bills.</div>') : ''}</div>`;
+    `<div class="item"><div class="label">Left for personal</div><div class="big ${s.personal < 0 ? 'red' : 'green'}">${fmt(s.personal)}</div>${s.personal < 0 ? (s.cover || s.affirm ? '<div class="small red">The deposit doesn\'t cover the full split.</div>' : '<div class="small red">The deposit doesn\'t cover this week\'s bills.</div>') : ''}</div>`;
 }
 
 function viewDebts(){
@@ -669,7 +677,128 @@ function viewDebts(){
     return `<div class="chip ${n <= 3 ? 'soon' : ''}" data-act="open-debt" data-id="${o.x.id}"><div class="small ${n <= 3 ? 'red' : 'muted'}">${short(o.d)}</div><b>${esc(o.x.name)}</b><div class="small">${fmt(o.x.payment)}</div></div>`; }).join('')}</div>`, 1, 2],
   [state.debts.length ? '' : '<div class="card empty">No debts or bills yet. Tap the button below to add your first one.</div>', 1, 3],
   [group('Credit cards','card'), 2, 1], [group('Loans','loan'), 2, 2], [group('Monthly bills','bill'), 2, 3],
+  [affirmCards(), 2, 4],
   ['<button class="btn-block" data-act="edit-debt" data-id="">+ Add a debt or bill</button>', 1, 4]], 2);
+}
+
+
+/* ---------- Affirm loans ---------- */
+const activeAffirm = () => state.affirm.filter(x => x.status !== 'paidOff' && x.remaining >= .01);
+const affirmAmount = x => x.paymentsLeft <= 1 ? x.remaining : Math.min(x.payment, x.remaining);
+function affirmDue(from, until){
+  return activeAffirm().filter(x => x.dueDay && x.nextDue && inRange(x.nextDue, from, until))
+    .sort((a,b) => a.nextDue.localeCompare(b.nextDue));
+}
+function affirmNextDay(day){
+  const t = today();
+  const at = (y,m) => new Date(y,m,Math.min(day,dim(y,m)));
+  const date = at(t.getFullYear(),t.getMonth());
+  return iso(date < t ? at(t.getFullYear(),t.getMonth()+1) : date);
+}
+function affirmCards(){
+  const loans = activeAffirm().sort((a,b) => (a.nextDue || '9999').localeCompare(b.nextDue || '9999'));
+  const owed = loans.reduce((n,x) => n+x.remaining,0);
+  const due = affirmDue(monthStart(), nextMonthStart()).reduce((n,x) => n+affirmAmount(x),0);
+  return `<details id="affirm" ${loans.length ? 'open' : ''}><summary>Affirm loans</summary>
+    <div class="card">${cardHead('Total Affirm owed', fmt(owed))}
+      <div class="grid2"><div><div class="small muted">Due this month</div><b>${fmt(due)}</b></div>
+      <div><div class="small muted">Loans left</div><b>${loans.length}</b></div></div></div>
+    ${loans.map(x => {
+      const progress = Math.max(0, (1-x.remaining/x.start)*100);
+      return `<div class="card debt" data-act="affirm-edit" data-id="${esc(x.id)}">
+        <div class="row"><button class="btn-small" data-act="affirm-edit" data-id="${esc(x.id)}">${esc(x.name)}</button>
+        <b class="big">${fmt(x.remaining)}</b></div>
+        <div class="small muted">${fmt(affirmAmount(x))}${x.estimated ? ' estimate' : ''}${x.nextDue && x.dueDay ? ' due '+short(parseISO(x.nextDue)) : ' per month'} · ${x.paymentsLeft} ${x.paymentsLeft === 1 ? 'payment' : 'payments'} left</div>
+        ${x.dueDay ? '' : '<span class="badge yellow">Add due day</span>'}
+        ${bar(progress, 'var(--green)')}<div class="row small"><span class="muted">${fmt(Math.max(0,x.start-x.remaining))} paid of ${fmt(x.start)}</span>
+        <button class="btn-small" data-act="affirm-paid" data-id="${esc(x.id)}">Paid</button></div></div>`;
+    }).join('')}
+    <button class="btn-block" data-act="affirm-edit">+ Add loan</button>
+    <button class="btn-block" data-act="affirm-scan">Import from screenshots</button>
+    <button class="btn-small" data-act="affirm-seed">Import starting loans</button></details>`;
+}
+function affirmEdit(x = {}, imported = false){
+  const selected = x.account || 'payments';
+  const accounts = state.accounts.map(a => `<option value="${esc(a.id)}" ${a.id===selected?'selected':''}>${esc(a.name)}</option>`).join('');
+  openSheet(`<div class="mid">${imported?'Review Affirm screenshot':x.id?'Edit Affirm loan':'Add Affirm loan'}</div>
+    ${imported?'<div class="hint">Check the details and fill in anything the reader missed before saving.</div>':''}
+    <label class="field"><span>Merchant name</span><input id="afName" value="${esc(x.name || '')}"></label>
+    <label class="field"><span>Remaining</span><input id="afRemaining" inputmode="decimal" value="${x.remaining ?? ''}"></label>
+    <label class="field"><span>Payment amount</span><input id="afPayment" inputmode="decimal" value="${x.payment ?? ''}"></label>
+    <label class="field"><span>Payments left</span><input id="afCount" inputmode="numeric" value="${x.paymentsLeft ?? ''}"></label>
+    <label class="field"><span>Due day (optional)</span><input id="afDay" inputmode="numeric" value="${x.dueDay ?? ''}"></label>
+    ${imported?`<label class="field"><span>Next due date</span><input type="date" id="afDate" value="${esc(x.nextDue || '')}"></label>`:''}
+    <label class="field"><span>Pay from</span><select id="afAccount">${accounts}</select></label>
+    <button class="btn-green btn-block" data-act="affirm-save" data-id="${esc(x.id || '')}">Save</button>
+    ${x.id?`<button class="btn-block red" data-act="affirm-delete" data-id="${esc(x.id)}">Delete</button>`:''}
+    <button class="btn-block" data-act="close">Cancel</button>`);
+}
+const affirmName = name => name.trim().toLowerCase().replace(/\s+/g,' ');
+function affirmSave(id){
+  const name = $('#afName').value.trim(), remaining = round2(num($('#afRemaining').value));
+  const payment = round2(num($('#afPayment').value)), paymentsLeft = +$('#afCount').value;
+  const exact = $('#afDate')?.value || '', rawDay = $('#afDay').value.trim();
+  let dueDay = rawDay ? +rawDay : exact ? parseISO(exact).getDate() : null;
+  if (!name || remaining < .01 || payment < .01 || !Number.isInteger(paymentsLeft) || paymentsLeft < 1)
+    return alert('Enter a name, positive amounts, and the number of payments left.');
+  if (dueDay !== null && (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31)) return alert('Enter a due day from 1 to 31.');
+  const old = id ? activeAffirm().find(x => x.id===id) : $('#afDate') && activeAffirm().find(x => affirmName(x.name)===affirmName(name) && x.remaining===remaining);
+  if (id && !old) return closeSheet();
+  const nextDue = exact || (dueDay ? old?.dueDay===dueDay && old.nextDue ? old.nextDue : affirmNextDay(dueDay) : null);
+  if (exact && parseISO(exact).getDate() !== Math.min(dueDay, dim(parseISO(exact).getFullYear(),parseISO(exact).getMonth())))
+    return alert('Make the due day and next due date agree.');
+  const fields = {name, remaining, payment, paymentsLeft, dueDay, nextDue, account:$('#afAccount').value, estimated:false, status:'active'};
+  if (old) Object.assign(old, fields, {start:Math.max(old.start,remaining)});
+  else state.affirm.push({id:uid(),start:remaining,history:[],...fields});
+  save(); closeSheet(); render();
+}
+function affirmPaid(id){
+  const x = activeAffirm().find(x => x.id===id); if (!x) return;
+  const before = clone(x), amount = affirmAmount(x);
+  x.history.push({id:uid(),date:iso(today()),amount});
+  x.remaining = round2(x.remaining-amount);
+  x.paymentsLeft = Math.max(0,x.paymentsLeft-1);
+  if (x.remaining < .01){ x.remaining=0; x.paymentsLeft=0; x.status='paidOff'; x.payoffDate=iso(today()); }
+  if (x.nextDue && x.dueDay){
+    const d = addMonths(parseISO(x.nextDue),1);
+    d.setDate(Math.min(x.dueDay,dim(d.getFullYear(),d.getMonth())));
+    x.nextDue=iso(d);
+  }
+  save(); render();
+  const after=canon(x);
+  toast(x.status==='paidOff'?'🎉 '+x.name+' paid off!':'Payment recorded', () => {
+    const i=state.affirm.findIndex(loan => loan.id===id && canon(loan)===after);
+    if (i<0) return toast('This loan changed. Undo is unavailable.');
+    state.affirm[i]=before; save(); render(); toast('Payment undone');
+  });
+}
+function affirmSplitDetail(){
+  const loans=affirmDue(weekStart(),addDays(weekStart(),7));
+  openSheet(`<div class="mid">Affirm due this week</div><div class="list">${loans.map(x => `<div class="item row"><div>${esc(x.name)}<div class="small muted">${short(parseISO(x.nextDue))} · ${esc(acct(x.account || 'payments').name || 'Payments only')}</div></div><b>${fmt(affirmAmount(x))}</b></div>`).join('')}</div><button class="btn-block" data-act="close">Done</button>`);
+}
+function parseAffirmSeed(text){
+  return text.trim().split(/\r?\n/).filter(line => line.trim()).map(line => {
+    const [name,bal,pay,count,date] = line.split('|').map(v => v.trim());
+    const remaining=+bal,payment=+pay,paymentsLeft=+count;
+    if (!name || ![remaining,payment].every(v => Number.isFinite(v) && v>=.01) || !Number.isInteger(paymentsLeft) || paymentsLeft<1 ||
+      (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || iso(parseISO(date))!==date))) throw Error('Check each starting-loan line.');
+    const id='affirm-seed:'+encodeURIComponent(affirmName(name))+':'+round2(remaining);
+    return {id,name,remaining:round2(remaining),payment:round2(payment),paymentsLeft,nextDue:date||null,dueDay:date?parseISO(date).getDate():null,
+      estimated:!date,account:'payments',autopay:true,start:round2(remaining),status:'active',history:[]};
+  });
+}
+function importAffirmSeed(text){
+  const loans=parseAffirmSeed(text), known=new Set(state.affirm.flatMap(x=>[x.id,x.seedId]));
+  let added=0, linked=false;
+  for (const x of loans){
+    if (known.has(x.id) || state.deleted['affirm:'+x.id]) continue;
+    const match=state.affirm.find(y=>affirmName(y.name)===affirmName(x.name) && y.remaining===x.remaining);
+    if (match){ match.seedId=x.id; linked=true; }
+    else { state.affirm.push(x); added++; }
+    known.add(x.id);
+  }
+  if (added || linked) save();
+  return added;
 }
 
 function viewSavings(){
@@ -917,7 +1046,14 @@ function commitPhoto(e, ph){
   else if (ph.mode === 'remove' && e.rid){ forgetReceipt(e.rid); delete e.rid; delete e.rbytes; }
 }
 const sheetOpen = () => !$('#sheet').classList.contains('hidden');
-function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2000); }
+function toast(msg, undo){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t);
+  if (undo){
+    const button = document.createElement('button');
+    button.textContent = 'Undo'; button.onclick = () => { button.remove(); undo(); }; t.append(button);
+  }
+  toast.t = setTimeout(() => { t.classList.remove('show'); t.querySelector('button')?.remove(); }, undo ? 5000 : 2000);
+}
 
 function projText(x, n){
   const d = addMonths(today(), n), b = project(x, n);
@@ -1122,6 +1258,59 @@ async function runOCR(canvas, psm, onProgress){
   try { await worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' }); const r = await worker.recognize(canvas); return r.data.text || ''; }
   finally { worker.terminate(); }
 }
+function affirmScreenshotDate(line){
+  const absolute=line.match(/\b\d{4}-\d{2}-\d{2}\b/);
+  if (absolute && iso(parseISO(absolute[0]))===absolute[0]) return absolute[0];
+  const named=line.match(/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?\b/);
+  const month=named?MON.findIndex(m=>m.toLowerCase()===named[1].slice(0,3).toLowerCase()):-1;
+  const numeric=line.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\b/);
+  if (month<0 && !numeric) return null;
+  const t=today(), m=month>=0?month:+numeric[1]-1, day=month>=0?+named[2]:+numeric[2];
+  const year=(month>=0?named[3]:numeric[3]) || '';
+  let d=new Date(year ? +year+(year.length===2?2000:0) : t.getFullYear(),m,day);
+  if (d.getMonth()!==m || d.getDate()!==day) return null;
+  if (!year && d<t){ d=new Date(d.getFullYear()+1,m,day); if(d.getMonth()!==m)return null; }
+  return iso(d);
+}
+function parseAffirmScreenshots(text){
+  const lines=String(text).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const money = s => s?.match(/\$\s*(\d[\d,]*\.\d{2})\b/)?.[1];
+  const nearby = pattern => {
+    const i=lines.findIndex(line=>pattern.test(line));
+    return i<0?null:money(lines[i])||money(lines[i+1])||money(lines[i-1]);
+  };
+  const count=text.match(/\b(\d+)\s+payments?\s+(?:left|remaining)\b/i) || text.match(/(?:payments?\s+(?:left|remaining))\s*:?\s*(\d+)\b/i);
+  const tagged=lines.find(line=>/^merchant\s*:/i.test(line));
+  const name=tagged?.replace(/^merchant\s*:\s*/i,'') || lines.slice(0,8).find(line=>
+    /[a-z]/i.test(line) && !/^(affirm|back|overview|plan timeline|purchase details|your plan|manage|autopay|payment|remaining|balance|amount|total|paid|processing|next|due)\b/i.test(line) &&
+    !money(line) && !affirmScreenshotDate(line) && line.length<=100);
+  const next=lines.findIndex(line=>/\b(next (?:payment|due)|upcoming payment|payment due)\b/i.test(line)&&!/(processing|paid)\b/i.test(line));
+  const nextDue=next<0?null:affirmScreenshotDate(lines[next]) || (lines[next+1]&&!/\b(?:processing|paid)\b/i.test(lines[next+1])?affirmScreenshotDate(lines[next+1]):null);
+  const payment=nearby(/\b(?:monthly payment|payment amount|next payment)\b/i);
+  const remaining=nearby(/\b(?:remaining balance|balance remaining|amount remaining|left to pay|remaining)\b/i);
+  return {name,remaining:remaining?num(remaining):undefined,payment:payment?num(payment):undefined,
+    paymentsLeft:count?+count[1]:undefined,nextDue,dueDay:nextDue?parseISO(nextDue).getDate():null};
+}
+async function handleAffirmFiles(files){
+  openSheet('<div class="mid">Reading Affirm screenshots…</div><div class="prog"><i id="scanBar"></i></div><div class="hint" id="scanText"></div><button class="btn-block" data-act="close">Cancel</button>');
+  const token=++scanToken, texts=[];
+  for (const [i,file] of files.entries()){
+    setScanProgress(i/files.length*100,`Reading screenshot ${i+1} of ${files.length}…`);
+    let timer;
+    try{
+      const img=await loadImage(file); if(token!==scanToken)return;
+      texts.push(await Promise.race([
+        runOCR(ocrCanvas(img),'4',m=>{ if(token===scanToken&&m.status==='recognizing text')setScanProgress((i+m.progress)/files.length*100); }),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('timeout')),90000);})
+      ]));
+    }catch(e){ if(token!==scanToken)return; }
+    finally{clearTimeout(timer)}
+    if(token!==scanToken)return;
+  }
+  if (!texts.some(t=>t.trim())) return openSheet('<div class="mid">Could not read these screenshots</div><div class="hint">Try a clearer image or enter the loan yourself.</div><button class="btn-block" data-act="affirm-scan">Try again</button><button class="btn-block" data-act="affirm-edit">Enter manually</button><button class="btn-block" data-act="close">Close</button>');
+  affirmEdit(parseAffirmScreenshots(texts.join('\n')),true);
+}
+
 async function handleBalanceFiles(files){
   const token = ++scanToken, n = files.length, texts = [];
   openSheet(`<div class="mid">Reading your screenshots…</div><div class="prog"><i id="scanBar"></i></div><div class="hint" id="scanText">Reading screenshot 1 of ${n}…</div><button class="btn-block" data-act="bal-cancel">Cancel</button>`);
@@ -1376,7 +1565,7 @@ function setSync(status, msg){
   const s = $('#syncStatus'); if (s) s.textContent = syncLine();
 }
 function schedulePush(){ if (!sync.cfg) return; clearTimeout(sync.timer); sync.timer = setTimeout(() => pushNow().catch(() => {}), 1200); }
-const isPristine = s => !s.debts.length && !s.spending.length && !s.weeks.length && !(s.subs || []).length && s.accounts.every(a => !a.balance);
+const isPristine = s => !(s.affirm || []).length && !s.debts.length && !s.spending.length && !s.weeks.length && !(s.subs || []).length && s.accounts.every(a => !a.balance);
 function applyShared(remote){
   const merged = mergeStates(state, remote);
   if (canon(merged) !== canon(state)){ state = merged; saveQuiet(); safeRender(); }
@@ -1648,6 +1837,25 @@ const actions = {
     if (x.balance !== null && x.balance !== undefined) x.balance = round2(x.balance + h.amount);
     save(); render(); sheetDebt(id);
   },
+  'affirm-edit'(id){ if (!id) return affirmEdit(); const x = activeAffirm().find(x=>x.id===id); if(x) affirmEdit(x); },
+  'affirm-save'(id){ affirmSave(id); },
+  'affirm-paid'(id){ affirmPaid(id); },
+  'affirm-delete'(id){
+    const x=activeAffirm().find(x=>x.id===id);
+    if (x && confirm('Delete this Affirm loan?')){
+      if (x.seedId) state.deleted['affirm:'+x.seedId]=Date.now();
+      state.affirm=state.affirm.filter(loan=>loan!==x); save(); closeSheet(); render();
+    }
+  },
+  'affirm-detail'(){ affirmSplitDetail(); },
+  'affirm-scan'(){ $('#affirmFile').click(); },
+  'affirm-seed'(){ openSheet(`<div class="mid">Import starting loans</div><div class="hint">Paste the private list. Use one line per loan: name | remaining | payment | payments left | next due (YYYY-MM-DD, optional).</div><textarea id="afSeed" rows="8" aria-label="Starting loans"></textarea><button class="btn-green btn-block" data-act="affirm-seed-save">Review and import</button><button class="btn-block" data-act="close">Cancel</button>`); },
+  'affirm-seed-save'(){
+    const text=$('#afSeed').value; let rows;
+    try { rows=parseAffirmSeed(text); } catch (e) { return alert(e.message); }
+    if (!confirm('Import '+rows.length+' listed loans? Existing matches will be skipped.')) return;
+    const count=importAffirmSeed(text); closeSheet(); render(); toast(count+' starting loans added');
+  },
   'log-week'(){
     const s = computeSplit(); if (!s.dep) return alert('Type this Friday\'s deposit first.');
     const wk = iso(weekStart()), old = state.weeks.find(w => w.week === wk);
@@ -1660,6 +1868,7 @@ const actions = {
     if (old){ if (!confirm("Replace this week's log?")) return; apply(old, -1); state.weeks = state.weeks.filter(w => w !== old); }
     const w = {week:wk, date:iso(today()), deposit:s.dep, bills:s.bills, family:s.fam, truck:s.trk, personal:s.personal};
     if(s.covers.length) w.covers = s.covers;
+    if(s.affirmMoves.length) w.affirmMoves = s.affirmMoves;
     state.weeks.push(w); apply(w, 1); save(); render();
   },
   'edit-fund'(k){
@@ -1852,6 +2061,7 @@ $('#photoFile').addEventListener('change', async e => {
   if (to === 'scan'){ scanToken++; scan.img = full; scan.parsed = null; sheetConfirm({status:'photo', why:'Type the details in below.'}); }
   else if ($('#photoSlot')){ pendingPhoto = {mode:'new', full}; drawPhotoSlot(full); }
 });
+$('#affirmFile').addEventListener('change', e => { const files=[...e.target.files]; e.target.value=''; if(files.length)handleAffirmFiles(files); });
 $('#balFile').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) handleBalanceFiles(fs); });
 for (const id of ['camFile','libFile']) $('#' + id).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) handleReceiptFile(f); });
 function restoreFrom(text){

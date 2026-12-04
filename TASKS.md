@@ -2,6 +2,10 @@
 
 Priorities: **P1** must do next, **P2** should do, **P3** nice to have. Update this file whenever a task starts, finishes or changes.
 
+## Affirm loans
+
+- Ready for review on `codex/affirm-loans`. Review the feature and privately load the starting loans after rollout. Real screenshot OCR and two-phone deployment are unverified.
+
 ## Ready for review
 
 - Friday split due bills and negative balances on `codex/friday-split-due-bills`.

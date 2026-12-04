@@ -2,6 +2,13 @@
 
 Newest first. Each entry lists what changed, the files involved and how it was verified. History before 2026-12-03 is reconstructed from `git log` and the specs in `docs/superpowers/`.
 
+## 2026-12-03 — Affirm loans
+
+- Added shared loan tracking, due-date and payoff logic, undo, Friday allocation, private seed import, and local OCR review in `index.html`. Added the existing three-day bill lead time to Affirm notifications in `push/message.mjs`.
+- Added `tests/affirm.test.mjs` and updated layout expectations for the new section. The owner-provided figures were used only in a private isolated check. Checked that all loans appeared, the balance and target Friday split matched, and a second seed added nothing.
+- Added the feature spec and plan, and updated the architecture, overview, setup, tasks and handover. No other project or production data was touched.
+- Full suite: 155 passes and one existing desktop layout failure, reproduced on unchanged main.
+
 ## 2026-12-03 — Friday split due bills and overdrafts
 
 - Updated the split calculation, card detail, and existing weekly log action in `index.html`.

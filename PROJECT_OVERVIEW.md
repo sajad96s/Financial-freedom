@@ -31,6 +31,8 @@ Five tabs (`TABS` in `index.html`): **Home, Debts, Savings, Spending, Accounts**
 
 The Friday split sets aside an unpaid bill's full amount when it falls before the following Friday. It also deducts negative account balances from personal money and shows the coverage as a separate line.
 
+Financial Freedom tracks active Affirm plans next to monthly bills, sets aside full amounts due in the Friday window, and includes Affirm in bill reminders. Paid-off plans stay out of the visible list. The owner imports starting balances privately.
+
 ## Requirements the owner has stated (from the design specs in `docs/superpowers/specs/`)
 
 - Must stay free: Firebase Spark plan, GitHub Actions free minutes, no paid services.

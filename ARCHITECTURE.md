@@ -65,6 +65,10 @@ Every list item (`debts`, `accounts`, `spending`, `subs` by `id`; `weeks` by `we
 
 `computeSplit` uses the current Friday-through-Thursday window. For an unpaid monthly bill or debt payment due in that window, the full amount replaces its weekly share. Payments due the following Friday and payments already logged for the due month keep their existing weekly shares. The split reserves negative account amounts from personal money. Logging applies the cover amounts to the recorded accounts and stores the transfers so replacing a weekly log reverses the earlier moves first. Older week logs work without a cover record.
 
+## Affirm loans
+
+The optional `affirm` array on the shared household is merged by loan ID with existing item timestamps and tombstones. Payments append to loan history, and settled loans keep their history and payoff date while staying out of active lists. `billsIn` includes those payments for monthly totals. The Friday split saves Affirm reservations as `affirmMoves` so re-logging reverses their account effects correctly. The reminder sender uses explicit next dates and the existing bill lead time. Private starting data is pasted locally with stable seed IDs and never checked into Git.
+
 ## Bill reminder sender
 
 `.github/workflows/reminders.yml` runs at 16:05 and 17:05 UTC every day (both cover 9 a.m. Pacific across daylight saving) and on manual dispatch with a `force` option. `push/send.mjs` only sends in the 9 a.m. Los Angeles hour and once per day, reads `households/family` with a service account, builds the text with `push/message.mjs` (monthly debts with a `dueDay` due today to +3 days and not paid this month; subscriptions renewing tomorrow), and sends Web Push with VAPID. Concurrency group `reminders` stops double sends. Secrets: `FIREBASE_SERVICE_ACCOUNT`, `VAPID_PUBLIC`, `VAPID_PRIVATE`, `VAPID_SUBJECT` (GitHub Actions secrets only).

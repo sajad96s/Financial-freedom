@@ -21,6 +21,10 @@ Then open http://localhost:8000. Without signing in, the app works fully on that
 - `firestore.rules`: the repo holds **placeholder emails** (`your-email@example.com`, `wife-email@example.com`). The owner pastes the file into Firebase console → Firestore Database → Rules with the two real emails (lowercase), then publishes. Do not commit the real emails unless the owner asks.
 - `VAPID_PUBLIC` constant in `index.html`: public key for Web Push (public by design).
 
+## Load private Affirm starting loans
+
+Open **Debts → Affirm loans → Import starting loans**. Enter one line per plan using `name | remaining | payment | payments left | next due`. Use YYYY-MM-DD or leave the final field empty. Review the count and confirm once. The app skips repeat imports or known matching rows. The household sync shares the confirmed records. Keep real balances out of GitHub. For OCR, choose the Overview and Plan timeline screenshots for one plan at a time and review the fields before saving.
+
 ## Tests
 
 ```bash
