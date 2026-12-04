@@ -2,6 +2,12 @@
 
 Newest first. Each entry lists what changed, the files involved and how it was verified. History before 2026-12-03 is reconstructed from `git log` and the specs in `docs/superpowers/`.
 
+## 2026-12-04 — Affirm card design
+
+- Updated the Affirm card and summary markup in `index.html` to match Monthly bills typography and controls. Added a visible progress fill, an existing Friday-window badge, and the projected final payment month.
+- Added viewport and display checks in `tests/affirm.test.mjs` and synthetic before and after comparisons in `docs/affirm-design/`. Payment handling, shared data, reminders, and Friday split logic were unchanged.
+- Full suite: 157 passed and one failed. The five-pixel desktop Home overflow also reproduced in the unchanged PR #9 app and layout tests.
+
 ## 2026-12-03 — Affirm loans
 
 - Added shared loan tracking, due-date and payoff logic, undo, Friday allocation, private seed import, and local OCR review in `index.html`. Added the existing three-day bill lead time to Affirm notifications in `push/message.mjs`.

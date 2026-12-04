@@ -1,6 +1,14 @@
 # Financial Freedom: handover
 
-_Last updated: 2026-12-03, by Claude Code, after the documentation pull request was merged._
+_Last updated: 2026-12-04, by Codex._
+
+## Current checkpoint — Affirm card design
+
+Branch `codex/affirm-card-design` starts from `main` at `a32f6b1`, which includes the merged Affirm feature (PR #9). The scoped changes in `index.html` style the cards like Monthly bills, show payoff progress and the existing Friday allocation window, and estimate the final payment month from dated active loans. Payment handling, the five-second Undo, storage, and Friday split calculations are unchanged. The captures in `docs/affirm-design/` use synthetic loans and Chromium at iPhone and MacBook viewport widths.
+
+**Verification:** Full suite: 157 passed and one failed. Affirm tests passed at 375px and 1440px. The known desktop Home overflow is reproducible in the unchanged PR #9 code at the same five pixels.
+
+**Single next step:** review the design pull request and compare the before and after screenshots.
 
 ## Current checkpoint — Affirm loans
 

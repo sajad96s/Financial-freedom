@@ -56,3 +56,7 @@ Plain, friendly, specific sentences ("Left to spend until Thursday", "The receip
 - No information a card shows today may be lost in a redesign.
 - New cards reuse `.card`, list rows, `.small.muted`, `.btn-small`/`.btn-block`.
 - Anything read automatically shows a confirm sheet before saving.
+
+## Affirm loan cards
+
+Use the Monthly bills amount size and truncate the merchant name to one line while keeping the full name on the edit button. Show the next payment, count left, and applicable badge together. The green “Due this week” badge uses the same Friday through Thursday window as the split. The shared progress track uses a gradient based on the app's green. Use original principal when available, the plan count otherwise, and tracked balance changes when neither is known. In the summary, project the last payment month from dated active loans only. Put the green “Mark paid” button on the right.
