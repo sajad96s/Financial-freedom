@@ -2,6 +2,10 @@
 
 Priorities: **P1** must do next, **P2** should do, **P3** nice to have. Update this file whenever a task starts, finishes or changes.
 
+## Ready for review
+
+- Friday split due bills and negative balances on `codex/friday-split-due-bills`.
+
 ## In progress
 
 - *(none — no feature work is in progress as of 2026-12-03)*

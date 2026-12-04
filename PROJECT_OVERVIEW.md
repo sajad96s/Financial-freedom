@@ -29,6 +29,8 @@ Five tabs (`TABS` in `index.html`): **Home, Debts, Savings, Spending, Accounts**
 - **Bill reminders (push notifications).** Each phone can turn on a 9 a.m. Pacific notification listing bills due in the next 3 days, and subscriptions that renew tomorrow. Sent by a GitHub Actions schedule (`.github/workflows/reminders.yml`, `push/send.mjs`). Needs a one-time setup by the owner: see `docs/push-setup.md`.
 - **Wide (MacBook) layout** at 1024px and wider: sidebar, columns on every screen, centred sheets. Phones keep the original layout.
 
+The Friday split sets aside an unpaid bill's full amount when it falls before the following Friday. It also deducts negative account balances from personal money and shows the coverage as a separate line.
+
 ## Requirements the owner has stated (from the design specs in `docs/superpowers/specs/`)
 
 - Must stay free: Firebase Spark plan, GitHub Actions free minutes, no paid services.

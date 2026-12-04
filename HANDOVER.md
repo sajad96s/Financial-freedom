@@ -2,6 +2,16 @@
 
 _Last updated: 2026-12-03, by Claude Code, after the documentation pull request was merged._
 
+## Current checkpoint — Friday split
+
+The owner requested two changes on `codex/friday-split-due-bills`, based on `main` at `3224a87`. `computeSplit` reserves full unpaid monthly bills due before the next Friday and subtracts negative account balances from personal money. The split card uses its existing items and text sizing. Logging updates the app's recorded balances via `save()`, with cover allocations saved so re-logging does not repeat them. No bank transfer is made.
+
+**Verification:** all three new split tests passed. The full suite reported 149 passed and one failure. The same five-pixel desktop Home overflow reproduces on unchanged main at `3224a87`. No layout changes were made.
+
+**Single next step:** review the pull request. Existing savings priorities, reminders, and styles are unchanged.
+
+## Prior main-branch handover
+
 ## Current status
 
 - **Stable.** All features listed in `PROJECT_OVERVIEW.md` are merged into `main` (latest merge: PR #5, bill reminders, commit `75fb2e7`).
