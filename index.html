@@ -104,6 +104,7 @@ input[type=range]{padding:0;accent-color:var(--green);background:none;border:0;h
 .ico.line{background:transparent;color:var(--c);width:30px;height:30px}
 .ico.line svg{width:86%;height:86%;stroke-width:1.8}
 .ico svg{width:56%;height:56%;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+#hlNote svg{width:15px;height:15px;vertical-align:-3px;margin-right:3px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ico.sm{width:28px;height:28px;border-radius:9px}
 .ico.lg{width:46px;height:46px;border-radius:15px}
 .li{display:flex;align-items:center;gap:12px;min-width:0}
@@ -609,6 +610,7 @@ function viewHome(){
   <div class="card">
     <div class="label">This Friday's deposit</div>
     <input id="deposit" class="money-input" inputmode="decimal" placeholder="$0" value="${esc(ui.deposit || (logged ? logged.deposit : ''))}" style="margin-top:8px">
+    <div id="hlNote" class="small muted" style="margin-top:6px"></div>
     <div id="split" class="list" style="margin-top:12px"></div>
     <button class="btn-green btn-block" data-act="log-week" style="margin-top:14px">${logged ? 'Update this week' : 'I moved it, log this week'}</button>
     ${logged ? `<div class="hint" style="margin-top:8px">Logged on ${short(parseISO(logged.date))}. Logging again replaces it.</div>` : ''}
@@ -632,6 +634,8 @@ function viewHome(){
 function updateSplit(){
   const el = $('#split'); if (!el) return;
   if (!ui.deposit) { const wk = state.weeks.find(w => w.week === iso(weekStart())); if (wk) ui.deposit = String(wk.deposit); }
+  hlFill();
+  const note = $('#hlNote'); if (note){ const n = hlNote(); note.innerHTML = n; note.style.display = n ? '' : 'none'; }
   const s = computeSplit(), F = state.funds;
   if (!s.dep){ el.innerHTML = `<div class="hint">Type the deposit and the app shows how much to move to each account. Bills first (${fmt(s.bills)} this week), then ${fmt0(F.family.weekly)} to family savings and ${fmt0(F.truck.weekly)} to truck savings. What's left is yours to spend.</div>`; return; }
   const line = (acc, name, sub, amt, warn) => `<div class="item row"><div class="li">${acctIco(acc,'sm')}<div><div>${name}</div><div class="small ${warn ? 'red' : 'muted'}">${sub}</div></div></div><b class="mid" style="font-size:18px">${fmt(amt)}</b></div>`;
@@ -1042,6 +1046,7 @@ function viewAccounts(){
     <input class="acct-input" data-id="${a.id}" inputmode="decimal" value="${a.balance ? a.balance.toFixed(2) : ''}" placeholder="$0" aria-label="${esc(a.name)} balance"></div>`).join('')}</div>`, 0, 1], [`
   <div class="card"><div class="row"><div class="li">${ico('cloud','#38bdf8')}<div><div style="font-weight:700">Share with your wife</div><div class="small muted" id="syncLine">${esc(syncLine())}</div></div></div><button class="btn-small" data-act="sync-setup">${sync.cfg ? 'Manage' : 'Sign in'}</button></div></div>`, 1, 1], [`
   <div class="card"><div class="row"><div class="li">${ico('clock','#f5b014')}<div><div style="font-weight:700">Bill reminders</div><div class="small muted" id="pushLine">${esc(pushView().line)}</div></div></div><button class="btn-small" id="pushBtn" data-act="push-toggle" style="white-space:nowrap${pushView().show ? '' : ';display:none'}">${pushView().btn}</button></div></div>`, 1, 2], [`
+  <div class="card"><div class="row"><div class="li">${ico('truck','#a78bfa')}<div><div style="font-weight:700">Haul Ledger paycheck</div><div class="small muted" id="hlLine">${esc(hlLine())}</div></div></div><button class="btn-small" id="hlBtn" data-act="hl-setup">${hl.cache ? 'Manage' : 'Connect'}</button></div></div>`, 2, 0], [`
   <div class="card"><div class="label">Backup</div><div class="hint" style="margin:6px 0 12px">Everything is saved on this phone. Make a backup file now and then, so nothing gets lost. Receipt photos aren't in the backup file.</div>${storageLine()}
     <div class="grid2"><button data-act="export">Save backup</button><button data-act="import">Restore backup</button></div>
     <button class="btn-block" data-act="paste" style="margin-top:10px">Paste backup text</button>
@@ -1615,6 +1620,104 @@ async function fbLoad(){
   return (sync.fb = {authM, auth, fs});
 }
 function disconnect(){ if (sync.unsub) sync.unsub(); clearTimeout(sync.retry); clearTimeout(sync.timer); sync.unsub = null; sync.ref = null; }
+/* ---------- Haul Ledger paycheck (read-only link to the Haul Ledger app's own Firebase project) ---------- */
+// Financial Freedom never writes to Haul Ledger. It signs in to Haul Ledger's project on this phone,
+// reads the shared ledger (ledgers/main) and works out each Friday paycheck the same way Haul Ledger's
+// "Arriving in your account" card does. Haul Ledger's own Firestore rules already allow that read.
+const HL_CONFIG = {apiKey:"AIzaSyDwnRsPPZBIh2XsSkhV-MR_uhrjgCqLpZ8",authDomain:"haul-ledger-81f79.firebaseapp.com",projectId:"haul-ledger-81f79",storageBucket:"haul-ledger-81f79.firebasestorage.app",messagingSenderId:"75352148819",appId:"1:75352148819:web:0249f127ef456ad97b2fa6"};
+const HL_KEY = 'ff-haul-ledger'; // this phone only: {email, at, pays:{'YYYY-MM-DD': {amount, blocks}}}
+const hl = { fb:null, busy:false, err:'', cache:(() => { try { return JSON.parse(localStorage.getItem(HL_KEY)) || null; } catch(e){ return null; } })() };
+const hlTest = n => window.__FF_TEST__ && window.__FF_TEST__.hl && window.__FF_TEST__.hl[n];
+function hlSave(c){ hl.cache = c; try { if (c) localStorage.setItem(HL_KEY, JSON.stringify(c)); else localStorage.removeItem(HL_KEY); } catch(e){} }
+// Haul Ledger's rule: Amazon blocks delivered Sunday to Saturday (ending 6 days before payday), minus the company's %,
+// minus the weekly ELD fee when there were blocks, minus fuel-card purchases Thursday to Wednesday (ending 2 days before payday).
+function hlPaycheck(ledger, friday){
+  const day = n => iso(addDays(friday, n)), within = (d, a, b) => typeof d === 'string' && d >= a && d <= b;
+  const bl = (ledger.blocks || []).filter(b => within(b.date, day(-12), day(-6)));
+  const income = bl.reduce((t, b) => t + (+b.pay || 0), 0);
+  const fee = ledger.fee == null ? 12 : +ledger.fee, eld = ledger.eld == null ? 45 : +ledger.eld;
+  const card = (ledger.expenses || []).filter(e => e.card && within(e.date, day(-8), day(-2))).reduce((t, e) => t + (+e.amt || 0), 0);
+  return {amount: round2(income - income * fee / 100 - (bl.length ? eld : 0) - card), blocks: bl.length};
+}
+const nextPayday = () => { const t = today(); return addDays(t, (5 - t.getDay() + 7) % 7); };
+const hlPay = d => hl.cache && hl.cache.pays && hl.cache.pays[iso(d)];
+async function hlLoad(){
+  if (hl.fb) return hl.fb;
+  const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  const [appM, authM, fs] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
+  const app = appM.getApps().find(a => a.name === 'hl') || appM.initializeApp(HL_CONFIG, 'hl');
+  const auth = authM.getAuth(app);
+  await new Promise(res => { const off = authM.onAuthStateChanged(auth, () => { off(); res(); }); });
+  return (hl.fb = {authM, auth, fs, db: fs.getFirestore(app)});
+}
+const hlApi = {
+  async user(){ const t = hlTest('user'); if (t) return t(); return (await hlLoad()).auth.currentUser; },
+  async signIn(email, pass){ const t = hlTest('signIn'); if (t) return t(email, pass); const f = await hlLoad(); return (await f.authM.signInWithEmailAndPassword(f.auth, email, pass)).user; },
+  async signOut(){ const t = hlTest('signOut'); if (t) return t(); const f = await hlLoad(); await f.authM.signOut(f.auth); },
+  async read(){ const t = hlTest('read'); if (t) return t(); const f = await hlLoad(); const snap = await f.fs.getDoc(f.fs.doc(f.db, 'ledgers', 'main')); return snap.exists() ? (snap.data().data || null) : null; }
+};
+async function hlRefresh(){
+  if (hl.busy) return; hl.busy = true;
+  try {
+    const u = await hlApi.user();
+    if (!u){ hl.err = 'Signed out of Haul Ledger on this phone. Tap Connect.'; return; }
+    const ledger = await hlApi.read();
+    if (!ledger) throw {message: 'No Haul Ledger data found for this account.'};
+    const pays = {};
+    for (const f of [weekStart(), nextPayday()]) pays[iso(f)] = hlPaycheck(ledger, f);
+    hlSave({email: u.email, at: Date.now(), pays}); hl.err = '';
+  } catch(e){
+    hl.err = e && e.code === 'permission-denied' ? 'This account can\'t read Haul Ledger. Use the email you sign in to Haul Ledger with.' : authMsg(e);
+  } finally { hl.busy = false; hlShow(); }
+}
+function hlLine(){
+  if (!hl.cache) return 'Connect once on this phone and Friday\'s deposit fills in from Haul Ledger by itself.';
+  if (hl.err) return hl.err;
+  const at = new Date(hl.cache.at);
+  return 'Connected as ' + hl.cache.email + ' · updated ' + short(at) + ' ' + at.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+}
+// The note under "This Friday's deposit" on Home.
+function hlNote(){
+  if (!hl.cache) return '';
+  const wk = weekStart(), logged = state.weeks.find(w => w.week === iso(wk)), cur = hlPay(wk), nxt = nextPayday();
+  if (+nxt !== +wk){ const p = hlPay(nxt); if (p && p.blocks && daysBetween(today(), nxt) === 1) return `<span class="green">${svg('truck')} Haul Ledger: ${fmt(p.amount)} lands tomorrow (Fri ${short(nxt)})</span>`; }
+  if (!cur || !cur.blocks) return '';
+  if (logged) return Math.abs(logged.deposit - cur.amount) > 0.005 ? `Haul Ledger worked out ${fmt(cur.amount)} for Fri ${short(wk)}` : '';
+  return ui.depositHL ? `<span class="green">${svg('truck')} Filled in from Haul Ledger · Fri ${short(wk)} paycheck</span>` : `Haul Ledger worked out ${fmt(cur.amount)} for Fri ${short(wk)}`;
+}
+// Fill the deposit box from Haul Ledger, unless the week is logged or you typed your own number.
+function hlFill(){
+  const wk = weekStart(), cur = hlPay(wk);
+  if (state.weeks.some(w => w.week === iso(wk))) return;
+  if (!cur || !cur.blocks){ if (ui.depositHL){ ui.deposit = ''; ui.depositHL = false; } return; }
+  if (ui.deposit && !ui.depositHL) return;
+  ui.deposit = cur.amount.toFixed(2); ui.depositHL = true;
+  const box = $('#deposit'); if (box && box.value !== ui.deposit) box.value = ui.deposit;
+}
+function hlShow(){
+  if (ui.tab === 'home') updateSplit();
+  const line = $('#hlLine'); if (line) line.textContent = hlLine();
+  const btn = $('#hlBtn'); if (btn) btn.textContent = hl.cache ? 'Manage' : 'Connect';
+}
+function sheetHL(msg){
+  const errBox = msg ? `<div class="small red">${esc(msg)}</div>` : '';
+  if (hl.cache){
+    const wk = weekStart(), nxt = nextPayday(), rows = [...new Set([iso(wk), iso(nxt)])].map(d => { const p = hlPay(parseISO(d)); return p ? `<div class="item row"><span>Fri ${short(parseISO(d))} paycheck</span><b>${p.blocks ? fmt(p.amount) : '<span class="muted small">No blocks yet</span>'}</b></div>` : ''; }).join('');
+    openSheet(`<div class="mid">Haul Ledger paycheck</div><div class="small muted">${esc(hlLine())}</div>${errBox}
+      <div class="list">${rows}</div>
+      <div class="hint">Worked out like Haul Ledger's "Arriving in your account": blocks Sunday to Saturday, minus the company fee, the ELD fee and fuel-card fuel through Wednesday. On Thursday it shows the exact amount coming; on Friday it fills in the deposit box. Type over it any time.</div>
+      <button class="btn-block" data-act="hl-refresh">Refresh now</button>
+      <button class="btn-red btn-block" data-act="hl-signout">Disconnect on this phone</button>
+      <button class="btn-block" data-act="close">Done</button>`);
+    return;
+  }
+  openSheet(`<div class="mid">Connect Haul Ledger</div><div class="small muted">Use the email and password you sign in to Haul Ledger with</div>${errBox}
+    <label class="field"><span>Email</span><input id="hEmail" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="you@example.com"></label>
+    <label class="field"><span>Password</span><input id="hPass" type="password" autocomplete="current-password"></label>
+    <button class="btn-green btn-block" data-act="hl-signin">Connect</button>
+    <div class="hint">Financial Freedom only reads your Haul Ledger. It can't change anything there.</div>
+    <button class="btn-block" data-act="close">Cancel</button>`);
+}
 /* ---------- bill reminders (Web Push; the GitHub Actions sender reads households/family/push/*) ---------- */
 const VAPID_PUBLIC = 'BGpkFiOioftKAHIPW5l_ZBuTtQZmbw5GdnARf5vuhMXnb_WCwOGEBeqIhoOpaWhGx_B0kJ47XMGbJKjGeGuYb9s';
 const PUSH_LINES = {
@@ -2016,6 +2119,21 @@ const actions = {
   'photo-remove'(){ pendingPhoto = {mode:'remove'}; drawPhotoSlot(); },
   'rcpt-view'(id, el){ viewReceipt(id, el); },
   'sync-setup'(){ sheetSync(); },
+  'hl-setup'(){ sheetHL(); },
+  async 'hl-signin'(){
+    const email = ($('#hEmail') || {}).value?.trim().toLowerCase(), pass = ($('#hPass') || {}).value || '';
+    if (!email || !pass) return sheetHL('Type your Haul Ledger email and password.');
+    const btns = document.querySelectorAll('#sheetBody button'); btns.forEach(b => b.disabled = true);
+    try { await hlApi.signIn(email, pass); hlSave({email, at: Date.now(), pays: {}}); await hlRefresh(); sheetHL(hl.err); }
+    catch(e){ hlSave(null); sheetHL(authMsg(e)); if ($('#hEmail')) $('#hEmail').value = email; }
+  },
+  async 'hl-refresh'(){ await hlRefresh(); sheetHL(hl.err); },
+  async 'hl-signout'(){
+    if (!confirm('Disconnect Haul Ledger on this phone?')) return;
+    try { await hlApi.signOut(); } catch(e){}
+    hlSave(null); hl.err = ''; if (ui.depositHL){ ui.deposit = ''; ui.depositHL = false; }
+    closeSheet(); render();
+  },
   'sync-signin'(){ authAction(async (email, pass) => {
     const {authM, auth} = await fbLoad(); const cred = await authM.signInWithEmailAndPassword(auth, email, pass);
     signedIn(cred.user); await syncStart(); sheetSync(); render(); }); },
@@ -2057,7 +2175,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && closeZoom()) e.preventDefault(); });
 document.addEventListener('input', e => {
-  if (e.target.id === 'deposit'){ ui.deposit = e.target.value; updateSplit(); }
+  if (e.target.id === 'deposit'){ ui.deposit = e.target.value; ui.depositHL = false; updateSplit(); }
   if (e.target.id === 'proj'){ const x = debt(e.target.dataset.id); $('#projOut').innerHTML = projText(x, +e.target.value); }
   if (e.target.id === 'eNote'){ // suggest a category from stores you've corrected before
     const k = mkey(e.target.value), c = k && state.merchantCats[k], sel = $('#eCat');
@@ -2108,11 +2226,12 @@ WIDE.addEventListener('change', () => { // re-lay the page now, even mid-typing,
   if (b){ if ('value' in a && b.value !== a.value) b.value = a.value; b.focus(); if (sel) try { b.setSelectionRange(sel[0], sel[1]); } catch(e){} }
 });
 window.addEventListener('online', () => { if (sync.cfg){ if (!sync.ref) syncStart(); else pushNow().catch(() => {}); } });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ if (ui.tab === 'home' || ui.tab === 'spending') safeRender(); if (sync.ref) uploadPending(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ if (ui.tab === 'home' || ui.tab === 'spending') safeRender(); if (sync.ref) uploadPending(); if (hl.cache) hlRefresh(); } });
 
 render(true);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 if (sync.cfg){ setSync('connecting'); syncStart(); }
+if (hl.cache) hlRefresh();
 </script>
 </body>
 </html>
