@@ -8,12 +8,12 @@ Priorities: **P1** must do next, **P2** should do, **P3** nice to have. Update t
 
 ## Ready for review
 
-- Haul Ledger paycheck link on `claude/haul-ledger-paycheck` (fills Friday's deposit from Haul Ledger). Owner tests on iPhone: Accounts → Haul Ledger paycheck → Connect.
+- Bank statement reader on `claude/bank-statement-reader`. Owner tests on iPhone with a real statement PDF: Accounts → Bank statements → Read a statement.
 - Friday split due bills and negative balances on `codex/friday-split-due-bills`.
 
 ## In progress
 
-- **Bank statement reader** (owner asked Dec 4): upload monthly Wells Fargo statement PDFs in the Accounts tab, read and analyse the numbers, flag anything that doesn't match what's logged. Start with personal spending and payments-only accounts. Design not written yet.
+- *(none)*
 
 ## Pending
 
@@ -23,6 +23,7 @@ Priorities: **P1** must do next, **P2** should do, **P3** nice to have. Update t
 
 ## Completed
 
+- Haul Ledger paycheck link, merged via PR #11 (2026-12-04). Owner connected his phone; amount matched Haul Ledger to the cent. Wife's phone still to connect.
 - Documentation and handover system, merged into `main` via https://github.com/sajad96s/Financial-freedom/pull/6 (2026-12-03).
 - Bill reminders via Web Push and GitHub Actions (PR #5).
 - Restyle; Top stores and Daily bars cards; read balances from screenshots (PR #4).

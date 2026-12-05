@@ -2,6 +2,15 @@
 
 Newest first. Each entry lists what changed, the files involved and how it was verified. History before 2026-12-03 is reconstructed from `git log` and the specs in `docs/superpowers/`.
 
+## 2026-12-04 — Bank statement reader
+
+- Owner request: read monthly Wells Fargo statement PDFs in the Accounts tab and flag anything that doesn't match what's logged. Design: `docs/superpowers/specs/2026-12-04-bank-statements.md` (owner asked for it to be built straight away in a voice call).
+- `index.html`: Bank statements card in Accounts, `pdfPages` / `stLines` / `parseStatement` / `analyzeStatement` / `sheetStatement`, Add and Add all for missing card purchases (through `save()`), account picker remembered per account number, statements kept on the phone in `localStorage['ff-statements']`.
+- Added `vendor/pdfjs/` (PDF.js 6.5.438, copied unchanged from Haul Ledger's vendored copy, Apache-2.0).
+- Added `tests/statements.test.mjs` (5 tests, made-up statement). Updated `tests/layout.test.mjs` for the new card (phone: after Haul Ledger paycheck; wide: column 1).
+- Checked privately with one of the owner's real statements (not committed, no figures recorded here because the repository is public): every transaction read, totals and balances matched the statement, returned payments and fees found.
+- Full suite: 168 passed, 0 failed.
+
 ## 2026-12-04 — Haul Ledger paycheck link
 
 - Owner request (voice, Dec 4): Haul Ledger already works out the exact Friday paycheck after the fuel-card cutoff, the company %, the ELD fee and expenses, so Financial Freedom should fill in "This Friday's deposit" from it automatically, with the exact amount known on Thursday.

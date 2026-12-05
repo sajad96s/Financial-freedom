@@ -2,6 +2,18 @@
 
 _Last updated: 2026-12-04, by Claude Code._
 
+## Current checkpoint — Bank statement reader
+
+Branch `claude/bank-statement-reader` from `main` at `dd1d093` (after PR #11). Accounts → Bank statements reads a Wells Fargo statement PDF on the phone, checks its totals and lists fees, returned payments, card spending missing from the app (with Add), bills and Affirm payments and whether they're marked paid. Design: `docs/superpowers/specs/2026-12-04-bank-statements.md`.
+
+**Verification:** full suite 168 passed, 0 failed. One of the owner's real statements read correctly in a private check (totals and balances matched); it is not in the repo. Reading on an iPhone (Safari, PDF.js worker) is **unverified**.
+
+**Single next step:** owner merges the pull request and reads a real statement on his iPhone. Then possibly the business account: compare Friday deposits with Haul Ledger.
+
+## Earlier checkpoint — Haul Ledger paycheck link (merged, PR #11)
+
+Owner connected his phone on 2026-12-04 and the amount matched Haul Ledger to the cent. His wife's phone still needs Accounts → Haul Ledger paycheck → Connect.
+
 ## Current checkpoint — Haul Ledger paycheck link
 
 Branch `claude/haul-ledger-paycheck` from `main` at `18bb510`. Financial Freedom reads the Haul Ledger ledger (read-only, second Firebase app) and fills "This Friday's deposit" with Haul Ledger's exact paycheck: shown as a note on Thursday, filled in on Friday until the week is logged. Connect once per phone in Accounts → Haul Ledger paycheck. See `ARCHITECTURE.md` → Haul Ledger paycheck link.

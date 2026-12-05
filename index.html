@@ -268,6 +268,7 @@ pre.code{font-size:11px;background:var(--card2);border-radius:10px;padding:10px;
 <input type="file" id="camFile" accept="image/*" capture="environment" style="display:none">
 <input type="file" id="photoFile" accept="image/*" style="display:none">
 <input type="file" id="libFile" accept="image/*" style="display:none">
+<input type="file" id="stFile" accept="application/pdf,.pdf" style="display:none">
 <input type="file" id="balFile" accept="image/*" multiple style="display:none">
 
 <script src="firebase-config.js"></script>
@@ -1046,7 +1047,7 @@ function viewAccounts(){
     <input class="acct-input" data-id="${a.id}" inputmode="decimal" value="${a.balance ? a.balance.toFixed(2) : ''}" placeholder="$0" aria-label="${esc(a.name)} balance"></div>`).join('')}</div>`, 0, 1], [`
   <div class="card"><div class="row"><div class="li">${ico('cloud','#38bdf8')}<div><div style="font-weight:700">Share with your wife</div><div class="small muted" id="syncLine">${esc(syncLine())}</div></div></div><button class="btn-small" data-act="sync-setup">${sync.cfg ? 'Manage' : 'Sign in'}</button></div></div>`, 1, 1], [`
   <div class="card"><div class="row"><div class="li">${ico('clock','#f5b014')}<div><div style="font-weight:700">Bill reminders</div><div class="small muted" id="pushLine">${esc(pushView().line)}</div></div></div><button class="btn-small" id="pushBtn" data-act="push-toggle" style="white-space:nowrap${pushView().show ? '' : ';display:none'}">${pushView().btn}</button></div></div>`, 1, 2], [`
-  <div class="card"><div class="row"><div class="li">${ico('truck','#a78bfa')}<div><div style="font-weight:700">Haul Ledger paycheck</div><div class="small muted" id="hlLine">${esc(hlLine())}</div></div></div><button class="btn-small" id="hlBtn" data-act="hl-setup">${hl.cache ? 'Manage' : 'Connect'}</button></div></div>`, 2, 0], [`
+  <div class="card"><div class="row"><div class="li">${ico('truck','#a78bfa')}<div><div style="font-weight:700">Haul Ledger paycheck</div><div class="small muted" id="hlLine">${esc(hlLine())}</div></div></div><button class="btn-small" id="hlBtn" data-act="hl-setup">${hl.cache ? 'Manage' : 'Connect'}</button></div></div>`, 2, 0], [statementsCard(), 1, 3], [`
   <div class="card"><div class="label">Backup</div><div class="hint" style="margin:6px 0 12px">Everything is saved on this phone. Make a backup file now and then, so nothing gets lost. Receipt photos aren't in the backup file.</div>${storageLine()}
     <div class="grid2"><button data-act="export">Save backup</button><button data-act="import">Restore backup</button></div>
     <button class="btn-block" data-act="paste" style="margin-top:10px">Paste backup text</button>
@@ -1718,6 +1719,187 @@ function sheetHL(msg){
     <div class="hint">Financial Freedom only reads your Haul Ledger. It can't change anything there.</div>
     <button class="btn-block" data-act="close">Cancel</button>`);
 }
+/* ---------- bank statements (Wells Fargo PDFs, read on this phone; the PDF never leaves it) ---------- */
+// pdf.js gives each piece of text with its position. Wells Fargo lines up the Deposits, Withdrawals and
+// Ending daily balance columns, so an amount's right edge says which column it is in.
+const ST_PDF = './vendor/pdfjs/', ST_KEY = 'ff-statements', ST_ACCT_KEY = 'ff-statement-accounts';
+const MONTHS_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+let stPdf = null, stView = null;
+const stMoney = /^\(?-?\s*\$?\s*-?\s*\d{1,3}(?:,\d{3})*\.\d{2}\)?$/;
+const stNum = t => { const neg = /-|\(/.test(t); const v = +String(t).replace(/[^\d.]/g, ''); return round2(neg ? -v : v); };
+const stLoad = () => { try { const a = JSON.parse(localStorage.getItem(ST_KEY)); return Array.isArray(a) ? a : []; } catch(e){ return []; } };
+function stStore(list){ try { localStorage.setItem(ST_KEY, JSON.stringify(list.slice(0, 24))); return true; } catch(e){ return false; } }
+const stAcctMap = () => { try { return JSON.parse(localStorage.getItem(ST_ACCT_KEY)) || {}; } catch(e){ return {}; } };
+async function pdfPages(file){
+  const t = window.__FF_TEST__ && window.__FF_TEST__.pdfPages; if (t) return t(file);
+  if (!stPdf) stPdf = import(ST_PDF + 'pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = ST_PDF + 'pdf.worker.min.mjs'; return m; });
+  const pdf = await stPdf, doc = await pdf.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise, pages = [];
+  for (let i = 1; i <= doc.numPages; i++){
+    const c = await (await doc.getPage(i)).getTextContent();
+    pages.push(c.items.filter(it => it.str && it.str.trim()).map(it => ({x: it.transform[4], y: it.transform[5], w: it.width, s: it.str.trim()})));
+  }
+  return pages;
+}
+function stLines(items){ // group pieces of text into lines, top to bottom, left to right
+  const sorted = items.slice().sort((a, b) => b.y - a.y || a.x - b.x), lines = [];
+  for (const it of sorted){ const l = lines[lines.length - 1]; if (l && Math.abs(l.y - it.y) <= 2) l.items.push(it); else lines.push({y: it.y, items: [it]}); }
+  lines.forEach(l => l.items.sort((a, b) => a.x - b.x));
+  return lines;
+}
+function parseStatement(pages){
+  const st = {bank:'Wells Fargo', name:'', last4:'', end:'', begin:'', beginBal:null, endBal:null, depTotal:null, wdTotal:null, rows:[], returned:[]};
+  const first = (pages[0] || []).slice().sort((a, b) => b.y - a.y);
+  const nm = first.find(i => /^Wells Fargo\b/.test(i.s)); st.name = nm ? nm.s.replace(/^Wells Fargo\s*/, '') : 'Checking';
+  const dm = pages.flat().map(i => i.s.match(new RegExp('^(' + MONTHS_FULL.join('|') + ') (\\d{1,2}), (\\d{4})$'))).find(Boolean);
+  if (!dm) throw new Error('This doesn\'t look like a Wells Fargo statement (no statement date found).');
+  const endY = +dm[3], endM = MONTHS_FULL.indexOf(dm[1]) + 1;
+  const md = t => { const [m, d] = t.split('/').map(Number); return (m > endM ? endY - 1 : endY) + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); };
+  st.end = endY + '-' + String(endM).padStart(2, '0') + '-' + String(+dm[2]).padStart(2, '0');
+  let cols = null, section = null, cur = null;
+  for (const page of pages){
+    for (const line of stLines(page)){
+      const txt = line.items.map(i => i.s).join(' '), money = line.items.filter(i => stMoney.test(i.s));
+      const acct = txt.match(/Account number:\s*\d*(\d{4})\b/); if (acct && !st.last4) st.last4 = acct[1];
+      let m;
+      if ((m = txt.match(/^Beginning balance on (\d{1,2}\/\d{1,2})/)) && money.length){ st.begin = md(m[1]); st.beginBal = stNum(money[0].s); continue; }
+      if ((m = txt.match(/^Ending balance on (\d{1,2}\/\d{1,2})/)) && money.length){ st.endBal = stNum(money[0].s); continue; }
+      if (/^Deposits\/Additions\b/.test(txt) && money.length){ st.depTotal = Math.abs(stNum(money[0].s)); continue; }
+      if (/^Withdrawals\/Subtractions\b/.test(txt) && money.length){ st.wdTotal = Math.abs(stNum(money[0].s)); continue; }
+      if (/^Items returned unpaid/.test(txt)){ section = 'returned'; cur = null; continue; }
+      const add = line.items.find(i => i.s === 'Additions'), sub = line.items.find(i => i.s === 'Subtractions'), bal = line.items.find(i => i.s === 'balance');
+      if (add && sub){ cols = {dep: add.x + add.w, wd: sub.x + sub.w, bal: bal ? bal.x + bal.w : sub.x + sub.w + 60, left: Math.min(add.x, sub.x) - 20}; section = 'tx'; cur = null; continue; }
+      if (section === 'tx' && /^(Date|Deposits\/|Withdrawals\/)/.test(txt)) continue;
+      if (section === 'tx' && /^Totals\b/.test(txt)){ section = null; cur = null; continue; }
+      const lead = line.items[0];
+      if (section === 'returned'){
+        if (/^Summary of|^Monthly service/.test(txt)){ section = null; continue; }
+        if (/^\d{1,2}\/\d{1,2}$/.test(lead.s) && money.length){ const amt = money[money.length - 1]; st.returned.push({date: md(lead.s), desc: line.items.filter(i => i !== lead && i !== amt).map(i => i.s).join(' ').replace(/\s*Reference #.*$/, ''), amount: Math.abs(stNum(amt.s))}); }
+        continue;
+      }
+      if (section !== 'tx' || !cols) continue;
+      const dated = /^\d{1,2}\/\d{1,2}$/.test(lead.s) && lead.x < 120;
+      const descItems = line.items.filter(i => (!dated || i !== lead) && !money.includes(i) && i.x < cols.left);
+      if (dated){
+        cur = {date: md(lead.s), desc: descItems.map(i => i.s).join(' '), more: '', dep: 0, wd: 0, bal: null};
+        for (const it of money){ // nearest column by right edge
+          const r = it.x + it.w, v = stNum(it.s), d = [['dep', Math.abs(r - cols.dep)], ['wd', Math.abs(r - cols.wd)], ['bal', Math.abs(r - cols.bal)]].sort((a, b) => a[1] - b[1])[0][0];
+          if (d === 'bal') cur.bal = v; else cur[d] = Math.abs(v);
+        }
+        st.rows.push(cur);
+      } else if (cur && !money.length && descItems.length){ cur.more = (cur.more + ' ' + descItems.map(i => i.s).join(' ')).trim(); }
+    }
+  }
+  if (!st.rows.length) throw new Error('No transactions found in this PDF. Use the statement PDF you download from Wells Fargo.');
+  const dep = round2(st.rows.reduce((t, r) => t + r.dep, 0)), wd = round2(st.rows.reduce((t, r) => t + r.wd, 0));
+  st.check = {dep, wd, ok: st.depTotal !== null && st.wdTotal !== null && Math.abs(dep - st.depTotal) < .005 && Math.abs(wd - st.wdTotal) < .005
+    && (st.beginBal === null || st.endBal === null || Math.abs(round2(st.beginBal + dep - wd) - st.endBal) < .005)};
+  st.id = st.last4 + ':' + st.end;
+  return st;
+}
+const stDays = (a, b) => daysBetween(parseISO(a), parseISO(b));
+function stKind(r){
+  const d = r.desc + ' ' + r.more;
+  if (/Overdraft Fee|Service Fee|Returned Item Fee|NSF Fee|\bFee for\b/i.test(d)) return 'fee';
+  if (r.dep){ return /Transfer (From|IN)|Online Transfer From/i.test(d) ? 'in-transfer' : 'in-other'; }
+  if (/Affirm/i.test(d)) return 'affirm';
+  if (/ATM Withdrawal|Cash eWithdrawal|Withdrawal Made In A Branch/i.test(d)) return 'cash';
+  if (/Online Transfer To|Transfer To|Zelle to|Apple Cash|Money Transfer|Venmo|Cash App/i.test(d)) return 'out-transfer';
+  if (/Purchase authorized|Recurring Payment authorized|Purchase Return/i.test(d)) return 'card';
+  return 'other-out';
+}
+const stClean = t => String(t).split(/\s+/).map(w => { const k = w.indexOf('*'); return k > 0 && /\d/.test(w.slice(k)) ? w.slice(0, k) : w; }).filter(w => !/\d.*\d.*\d/.test(w) && !/^\*?\w*\d\w*$/.test(w.replace(/^\w*\*/, '')) && !/^xx+/i.test(w)).join(' ').replace(/\s+Ref #.*$/, '').replace(/\s+(on|authorized on)$/i, '').trim();
+const stMerchant = r => { const m = r.desc.match(/authorized on \d{2}\/\d{2}\s+(.*)$/i); return stClean((m ? m[1] : r.desc).replace(/\s+\S*\d{5,}\S*.*$/, '')).replace(/\*\w*$/, '').trim() || r.desc; };
+const stAuth = (r, st) => { const m = r.desc.match(/authorized on (\d{2})\/(\d{2})/i); if (!m) return r.date; const y = +m[1] > +st.end.slice(5, 7) ? +st.end.slice(0, 4) - 1 : +st.end.slice(0, 4); return y + '-' + m[1] + '-' + m[2]; };
+const stWords = s => String(s).toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(w => w.length >= 4 && !/^(payment|loan|bill|card|monthly|weekly|pymt|sajad|alatabi)$/.test(w));
+function analyzeStatement(st, account){
+  const rows = st.rows.map((r, i) => ({...r, i, kind: stKind(r)}));
+  const usedSp = new Set(), card = [], bills = [];
+  const spending = account === 'personal' ? state.spending : [];
+  for (const r of rows){
+    if (r.kind === 'card' || r.kind === 'cash'){
+      const auth = stAuth(r, st), name = r.kind === 'cash' ? 'Cash withdrawal' : stMerchant(r);
+      const hit = spending.find(e => !usedSp.has(e.id) && Math.abs(e.amount - r.wd) < .005 && stDays(auth, e.date) >= -3 && stDays(e.date, r.date) >= -3);
+      if (hit) usedSp.add(hit.id);
+      card.push({r, auth, name, logged: hit || null});
+    } else if (r.kind === 'affirm' || r.kind === 'other-out'){
+      const d = (r.desc + ' ' + r.more).toLowerCase(), list = r.kind === 'affirm' ? state.affirm : state.debts;
+      const byName = list.filter(x => stWords(x.name).some(w => d.includes(w)));
+      const x = (byName.length > 1 ? byName.find(y => Math.abs((y.payment || 0) - r.wd) < .005) : byName[0]) || list.find(y => Math.abs((y.payment || 0) - r.wd) < .005) || (r.kind === 'affirm' ? null : undefined);
+      if (x === undefined){ r.kind = 'other-out'; continue; }
+      const paid = x ? (x.history || []).find(h => Math.abs(h.amount - r.wd) < .005 && Math.abs(stDays(h.date, r.date)) <= 5) : null;
+      bills.push({r, x, paid: !!paid});
+    }
+  }
+  const sum = (a, f) => round2(a.reduce((t, r) => t + f(r), 0));
+  const fees = rows.filter(r => r.kind === 'fee'), billIds = new Set(bills.map(b => b.r.i));
+  const otherOut = rows.filter(r => r.kind === 'other-out' && !billIds.has(r.i));
+  const extra = spending.filter(e => !usedSp.has(e.id) && e.date >= st.begin && e.date <= st.end).sort((a, b) => a.date.localeCompare(b.date));
+  const negDays = new Set(rows.filter(r => r.bal !== null && r.bal < 0).map(r => r.date)).size;
+  return {rows, card, bills, fees, otherOut, extra, negDays,
+    inTransfer: sum(rows.filter(r => r.kind === 'in-transfer'), r => r.dep), inOther: rows.filter(r => r.kind === 'in-other'),
+    outTransfer: rows.filter(r => r.kind === 'out-transfer'), feeTotal: sum(fees, r => r.wd),
+    missing: card.filter(c => !c.logged && c.r.kind === 'card'), cash: card.filter(c => c.r.kind === 'cash')};
+}
+function statementsCard(){
+  const list = stLoad();
+  return `<div class="card"><div class="row"><div class="li">${ico('receipt','#22c55e')}<div><div style="font-weight:700">Bank statements</div><div class="small muted">Read a Wells Fargo statement PDF. It checks the totals and shows what's missing from the app.</div></div></div></div>
+    <button class="btn-green btn-block btn-ico" data-act="st-pick" style="margin-top:12px">${svg('receipt')}Read a statement</button>
+    ${list.length ? `<div class="list" style="margin-top:8px">${list.slice(0, 4).map(x => `<button class="item row" data-act="st-open" data-id="${esc(x.id)}" style="width:100%;text-align:left;background:none;border:0;color:inherit"><div><div>${esc(acct(x.account).name || x.name)}</div><div class="small muted">${short(parseISO(x.begin || x.end))} – ${short(parseISO(x.end))}, ${x.end.slice(0, 4)}</div></div><span class="small ${x.check && x.check.ok ? 'green' : 'red'}">${x.check && x.check.ok ? 'Totals match' : 'Check totals'}</span></button>`).join('')}</div>` : ''}
+  </div>`;
+}
+async function readStatementFile(file){
+  openSheet(`<div class="mid">Reading statement…</div><div class="hint">This stays on your phone.</div>`);
+  try {
+    const st = parseStatement(await pdfPages(file));
+    st.account = stAcctMap()[st.last4] || 'personal';
+    const list = stLoad().filter(x => x.id !== st.id); list.unshift(st); stStore(list);
+    stView = st.id; sheetStatement(st); if (ui.tab === 'accounts') refreshAccounts();
+  } catch(e){
+    openSheet(`<div class="mid">Couldn't read that PDF</div><div class="small red">${esc(e && e.message || String(e))}</div><div class="hint">Use the statement PDF from Wells Fargo Online (Statements & Documents), not a photo or screenshot.</div><button class="btn-block" data-act="close">OK</button>`);
+  }
+}
+function refreshAccounts(){ if (ui.tab === 'accounts' && !sheetOpen()) render(); else pendingRender = true; }
+function sheetStatement(st){
+  const a = analyzeStatement(st, st.account), money = v => fmt(v), when = d => short(parseISO(d));
+  const rowItem = (name, sub, amt, cls = '', btn = '') => `<div class="item row"><div style="min-width:0"><div class="ellip">${name}</div><div class="small ${cls || 'muted'}">${sub}</div></div><div style="text-align:right;white-space:nowrap"><b>${amt}</b>${btn}</div></div>`;
+  const sec = (title, inner) => inner ? `<div class="card"><div class="label">${title}</div><div class="list" style="margin-top:6px">${inner}</div></div>` : '';
+  const check = st.check.ok ? `<div class="small green">✓ Every line read. Totals match the statement.</div>`
+    : `<div class="small red">Some lines didn't read right. Read: in ${money(st.check.dep)}, out ${money(st.check.wd)}. Statement: in ${money(st.depTotal || 0)}, out ${money(st.wdTotal || 0)}.</div>`;
+  const flags = [
+    a.fees.length ? rowItem('Bank fees', a.fees.map(r => when(r.date)).join(', '), money(a.feeTotal), 'red') : '',
+    ...st.returned.map(r => rowItem('Payment returned unpaid', esc(stClean(r.desc).slice(0, 48)) + ' · ' + when(r.date), money(r.amount), 'red')),
+    a.negDays ? rowItem('Below $0', a.negDays + (a.negDays === 1 ? ' day' : ' days') + ' ended negative', '', 'red') : ''
+  ].join('');
+  const missing = a.missing.map(c => rowItem(esc(c.name), when(c.auth) + ' · not in the app', money(c.r.wd), 'yellow', `<div><button class="btn-small" data-act="st-add" data-id="${c.r.i}" style="margin-top:4px">Add</button></div>`)).join('');
+  const logged = a.card.filter(c => c.logged).length;
+  openSheet(`<div class="row"><div><div class="mid">${esc(st.name)}${st.last4 ? ' ···' + esc(st.last4) : ''}</div><div class="small muted">${when(st.begin || st.end)} – ${when(st.end)}, ${st.end.slice(0, 4)}</div></div><button class="x" data-act="st-close" aria-label="Close">×</button></div>
+    ${check}
+    <label class="field"><span>Which account is this?</span><select id="stAcct">${state.accounts.map(x => `<option value="${x.id}"${x.id === st.account ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <div class="grid2"><div class="card"><div class="label">Started</div><div class="mid ${st.beginBal < 0 ? 'red' : ''}">${money(st.beginBal || 0)}</div></div><div class="card"><div class="label">Ended</div><div class="mid ${st.endBal < 0 ? 'red' : ''}">${money(st.endBal || 0)}</div></div>
+    <div class="card"><div class="label">Money in</div><div class="mid green">${money(st.depTotal ?? st.check.dep)}</div></div><div class="card"><div class="label">Money out</div><div class="mid red">${money(st.wdTotal ?? st.check.wd)}</div></div></div>
+    ${sec('Needs a look', flags)}
+    ${st.account === 'personal' ? sec(`Card spending · ${logged} of ${a.card.filter(c => c.r.kind === 'card').length} in the app`, (missing ? (a.missing.length > 1 ? `<div class="item"><button class="btn-green btn-block" data-act="st-add-all">Add all ${a.missing.length} missing (${money(a.missing.reduce((t, c) => t + c.r.wd, 0))})</button></div>` : '') + missing : '<div class="small green">All card spending is in the app.</div>'))
+      : sec('Card spending', a.card.filter(c => c.r.kind === 'card').map(c => rowItem(esc(c.name), when(c.auth), money(c.r.wd))).join(''))}
+    ${sec('Bills and Affirm', a.bills.map(b => rowItem(esc(b.x ? b.x.name : 'Affirm'), when(b.r.date) + (b.x ? (b.paid ? ' · marked paid' : ' · not marked paid in the app') : ' · no matching Affirm loan'), money(b.r.wd), b.paid ? 'green' : 'yellow')).join(''))}
+    ${sec('Cash', a.cash.map(c => rowItem('Cash withdrawal', when(c.r.date), money(c.r.wd))).join(''))}
+    ${sec('Money moved', (a.inTransfer ? rowItem('In from your other accounts', a.rows.filter(r => r.kind === 'in-transfer').length + ' transfers', money(a.inTransfer), 'muted') : '') + a.inOther.map(r => rowItem(esc(stClean(r.desc).slice(0, 40)), when(r.date), '+' + money(r.dep))).join('') + a.outTransfer.map(r => rowItem(esc(stClean(r.desc).slice(0, 40)), when(r.date), money(r.wd))).join(''))}
+    ${sec('Other payments', a.otherOut.map(r => rowItem(esc(stClean(r.desc).slice(0, 44)), when(r.date), money(r.wd))).join(''))}
+    ${st.account === 'personal' && a.extra.length ? sec('In the app, not on this statement', a.extra.map(e => rowItem(esc(e.note || e.cat), when(parseISO(e.date) && e.date) + ' · ' + esc(e.cat), money(e.amount), 'yellow')).join('')) : ''}
+    <div class="hint">The PDF isn't uploaded anywhere. What it read is kept on this phone so you can open it again.</div>
+    <button class="btn-block" data-act="st-close">Done</button>
+    <button class="btn-block btn-small" data-act="st-delete" style="background:none;color:var(--muted)">Remove this statement from this phone</button>`);
+}
+const stCurrent = () => stLoad().find(x => x.id === stView);
+function stAddMissing(indexes){
+  const st = stCurrent(); if (!st) return;
+  const a = analyzeStatement(st, st.account), add = a.missing.filter(c => indexes.includes(c.r.i));
+  for (const c of add){
+    const cat = suggestCategory(c.name, '').cat || 'Other';
+    state.spending.push({id: uid(), amount: c.r.wd, cat, note: c.name, date: c.auth, rid: null});
+  }
+  if (add.length){ save(); toast('Added ' + add.length + (add.length === 1 ? ' purchase' : ' purchases')); }
+  sheetStatement(st);
+}
 /* ---------- bill reminders (Web Push; the GitHub Actions sender reads households/family/push/*) ---------- */
 const VAPID_PUBLIC = 'BGpkFiOioftKAHIPW5l_ZBuTtQZmbw5GdnARf5vuhMXnb_WCwOGEBeqIhoOpaWhGx_B0kJ47XMGbJKjGeGuYb9s';
 const PUSH_LINES = {
@@ -2120,6 +2302,12 @@ const actions = {
   'rcpt-view'(id, el){ viewReceipt(id, el); },
   'sync-setup'(){ sheetSync(); },
   'hl-setup'(){ sheetHL(); },
+  'st-pick'(){ $('#stFile').click(); },
+  'st-close'(){ closeSheet(); render(); },
+  'st-open'(id){ const st = stLoad().find(x => x.id === id); if (st){ stView = id; sheetStatement(st); } },
+  'st-add'(i){ stAddMissing([+i]); },
+  'st-add-all'(){ const st = stCurrent(); if (st) stAddMissing(analyzeStatement(st, st.account).missing.map(c => c.r.i)); },
+  'st-delete'(){ if (!confirm('Remove this statement from this phone? Anything you added from it stays.')) return; stStore(stLoad().filter(x => x.id !== stView)); stView = null; closeSheet(); render(); },
   async 'hl-signin'(){
     const email = ($('#hEmail') || {}).value?.trim().toLowerCase(), pass = ($('#hPass') || {}).value || '';
     if (!email || !pass) return sheetHL('Type your Haul Ledger email and password.');
@@ -2184,6 +2372,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'rStore'){ const sel = $('#rCat'); if (sel && !sel.dataset.touched){ const s = suggestCategory(e.target.value, (scan.parsed && scan.parsed.text) || ''); if (s.cat){ sel.value = s.cat; $('#rWhy').textContent = s.why === 'learned' ? 'Remembered from last time' : 'Suggested from the store name'; } } }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'stAcct'){ const st = stCurrent(); if (st){ st.account = e.target.value; const m = stAcctMap(); if (st.last4){ m[st.last4] = st.account; try { localStorage.setItem(ST_ACCT_KEY, JSON.stringify(m)); } catch(err){} } stStore(stLoad().map(x => x.id === st.id ? st : x)); sheetStatement(st); pendingRender = true; } return; }
   if (e.target.classList.contains('acct-input')){
     const a = acct(e.target.dataset.id); a.balance = round2(num(e.target.value)); e.target.value = a.balance ? a.balance.toFixed(2) : '';
     save(); $('#acctTotal').textContent = fmt(state.accounts.reduce((s,x) => s + x.balance, 0));
@@ -2204,6 +2393,7 @@ $('#photoFile').addEventListener('change', async e => {
 });
 $('#affirmFile').addEventListener('change', e => { const files=[...e.target.files]; e.target.value=''; if(files.length)handleAffirmFiles(files); });
 $('#balFile').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) handleBalanceFiles(fs); });
+$('#stFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) readStatementFile(f); });
 for (const id of ['camFile','libFile']) $('#' + id).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) handleReceiptFile(f); });
 function restoreFrom(text){
   let s;
