@@ -2,6 +2,15 @@
 
 Newest first. Each entry lists what changed, the files involved and how it was verified. History before 2026-12-03 is reconstructed from `git log` and the specs in `docs/superpowers/`.
 
+## 2026-12-04 — Haul Ledger paycheck link
+
+- Owner request (voice, Dec 4): Haul Ledger already works out the exact Friday paycheck after the fuel-card cutoff, the company %, the ELD fee and expenses, so Financial Freedom should fill in "This Friday's deposit" from it automatically, with the exact amount known on Thursday.
+- `index.html`: new read-only link to Haul Ledger's own Firebase project (second Firebase app named `hl`). Accounts → Haul Ledger paycheck → Connect (Haul Ledger email and password, once per phone). It reads `ledgers/main` and computes the paycheck with `hlPaycheck`, matching Haul Ledger's `summarize().arriving`. Home: on Thursday a note shows the amount landing tomorrow; from Friday until the week is logged the deposit box fills in by itself and runs the split. Typing your own number wins; a logged week is never changed. Cached per phone in `localStorage['ff-haul-ledger']`, not in shared state. Financial Freedom never writes to Haul Ledger.
+- Added `tests/haul-ledger.test.mjs` (5 tests). Updated `tests/layout.test.mjs` for the new Accounts card (phone: after Bill reminders; wide: column 2 above Backup).
+- Cross-checked `hlPaycheck` against Haul Ledger's own `summarize()` in its real `index.html` with the same ledger: both gave $974.50 for Fri Dec 11 2026.
+- Full suite: 163 passed, 0 failed.
+- No Firestore rules change in either project: Haul Ledger's existing rules already allow both owner emails to read `ledgers/main`.
+
 ## 2026-12-04 — Affirm card design
 
 - Updated the Affirm card and summary markup in `index.html` to match Monthly bills typography and controls. Added a visible progress fill, an existing Friday-window badge, and the projected final payment month.

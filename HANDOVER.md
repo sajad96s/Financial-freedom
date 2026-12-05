@@ -1,6 +1,15 @@
 # Financial Freedom: handover
 
-_Last updated: 2026-12-04, by Codex._
+_Last updated: 2026-12-04, by Claude Code._
+
+## Current checkpoint — Haul Ledger paycheck link
+
+Branch `claude/haul-ledger-paycheck` from `main` at `18bb510`. Financial Freedom reads the Haul Ledger ledger (read-only, second Firebase app) and fills "This Friday's deposit" with Haul Ledger's exact paycheck: shown as a note on Thursday, filled in on Friday until the week is logged. Connect once per phone in Accounts → Haul Ledger paycheck. See `ARCHITECTURE.md` → Haul Ledger paycheck link.
+
+**Verification:** full suite 163 passed, 0 failed. `hlPaycheck` matched Haul Ledger's own `summarize().arriving` ($974.50) on the same test ledger. Real sign-in to the Haul Ledger Firebase project from the Financial Freedom page is **unverified** (no network in the session); same domain (`sajad96s.github.io`) as Haul Ledger, so it should already be an authorised domain.
+
+**Single next step:** owner merges the pull request, opens Financial Freedom on his iPhone, Accounts → Haul Ledger paycheck → Connect with his Haul Ledger email and password, and checks the Friday amount matches Haul Ledger's "Arriving in your account". Then: bank statement reader (see `TASKS.md`).
+
 
 ## Current checkpoint — Affirm card design
 

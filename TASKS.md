@@ -8,11 +8,12 @@ Priorities: **P1** must do next, **P2** should do, **P3** nice to have. Update t
 
 ## Ready for review
 
+- Haul Ledger paycheck link on `claude/haul-ledger-paycheck` (fills Friday's deposit from Haul Ledger). Owner tests on iPhone: Accounts → Haul Ledger paycheck → Connect.
 - Friday split due bills and negative balances on `codex/friday-split-due-bills`.
 
 ## In progress
 
-- *(none — no feature work is in progress as of 2026-12-03)*
+- **Bank statement reader** (owner asked Dec 4): upload monthly Wells Fargo statement PDFs in the Accounts tab, read and analyse the numbers, flag anything that doesn't match what's logged. Start with personal spending and payments-only accounts. Design not written yet.
 
 ## Pending
 

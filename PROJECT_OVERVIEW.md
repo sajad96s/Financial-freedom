@@ -34,6 +34,7 @@ The Friday split sets aside an unpaid bill's full amount when it falls before th
 Financial Freedom tracks active Affirm plans next to monthly bills, sets aside full amounts due in the Friday window, and includes Affirm in bill reminders. Paid-off plans stay out of the visible list. The owner imports starting balances privately.
 
 ## Requirements the owner has stated (from the design specs in `docs/superpowers/specs/`)
+- Friday deposit from Haul Ledger (Dec 4 2026, owner's words): "Haul Ledger calculates exactly how much I'm getting because it cuts fuel on Wednesday, and it does the counting for Relay... let it just fill automatically every Thursday." Built as: exact amount shown on Thursday, filled into the deposit on Friday.
 
 - Must stay free: Firebase Spark plan, GitHub Actions free minutes, no paid services.
 - The app's look stays: dark green-tinted theme, green and red, rounded cards, colourful graphs. New features reuse existing styles.
